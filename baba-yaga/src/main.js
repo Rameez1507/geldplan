@@ -55,8 +55,9 @@ function bag(){
 }
 // --- Spielzustand
 function pause(v){if(G.mode==='menu'||G.paused===v)return;G.paused=v;if(v){UI.sub.m.visible=UI.msg.m.visible=false;St.hideCard();UI.bag.m.visible=false;UI.note.m.visible=false;if(G.reading){G.reading=false}if(St.Q.safeP)St.Q.safeP.m.visible=false;menu('main');place(UI.menu,1.45,-.02);if(!G.vr)unlock()}else{UI.menu.m.visible=false;if(!G.vr)lock()}}
-function play(s){resume();UI.menu.m.visible=false;fade(1,.5);sfx('door_heavy',null,{v:.8,r:.7});G.paused=true;if(!G.vr)lock();
-  setTimeout(()=>{Fo.stopForest();Fo.resetSky();Fo.FO.on=false;Sc.quietScares();stopLayers();menuL.visible=false;if(!s)St.clearSave();St.begin(s);G.paused=false;P.hideHands=false;St.resumeAt();if(!s)St.save()},700)}
+let starting=false;
+function play(s){if(starting)return;starting=true;resume();UI.menu.m.visible=false;fade(1,.5);sfx('door_heavy',null,{v:.8,r:.7});G.paused=true;if(!G.vr)lock();
+  setTimeout(()=>{Fo.stopForest();Fo.resetSky();Fo.FO.on=false;Sc.quietScares();stopLayers();menuL.visible=false;if(!s)St.clearSave();UI.menu.m.visible=false;St.begin(s);starting=false;G.paused=false;P.hideHands=false;St.resumeAt();if(!s)St.save()},700)}
 let menuL;
 function toMenu(){cancel();St.save();Fo.stopForest();Fo.resetSky();Sc.quietScares();stopLayers();fade(1,.01);P.dead=false;P.hidden=null;P.collide=P.floor=null;Yg.away(1e9);G.mode='menu';G.paused=false;P.frozen=true;P.light=false;P.hideHands=!G.vr;W.power=true;for(const r in W.lamp){W.lamp[r].k=1;W.lamp[r].on=true}
   St.teardown();G.flags={};P.items={};P.tool='none';P.tools=[];Q0();fade(0,2.5);menu('main')}
@@ -64,7 +65,7 @@ function Q0(){warp(7.6,0,21.5,0);P.yaw=0;P.pitch=.02;place(UI.menu,1.75,.12);men
 function menuTick(dt){ // Blick auf das Haus, im Fenster steht jemand
   layer('wind',.5);layer('night',.35);layer('drone0',.3);const s=menuL.userData;s.t=(s.t||0)+dt;s.g.material.opacity=.22+.05*Math.sin(G.t*7)+.04*Math.sin(G.t*13);if((s.n=(s.n??5)-dt)<0){s.n=rnd(9,18);sfx(['owl','crow','mwind','y_sing'][Math.random()*4|0],V3(8,4,9),{v:.8,ref:5,occ:false})}
   if(!G.vr&&P.mouse){P.yaw=damp(P.yaw,-P.mouse.x*.12,2,dt);P.pitch=damp(P.pitch,.03+P.mouse.y*.06,2,dt)}
-  if(UI.menu.m.visible===false)place(UI.menu,1.75,.12)}
+  if(!starting&&UI.menu.m.visible===false)place(UI.menu,1.75,.12)}
 // --- Mikrofon: nur Pegel, nur lokal
 let mst=null;async function mic(v){if(!v){mst?.getTracks().forEach(t=>t.stop());mst=null;P.mic=0;return}try{mst=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true}});const a=S.ctx.createAnalyser();a.fftSize=512;S.ctx.createMediaStreamSource(mst).connect(a);const b=new Float32Array(512);const t=setInterval(()=>{if(!mst)return clearInterval(t);a.getFloatTimeDomainData(b);let s=0;for(const x of b)s+=x*x;s=Math.sqrt(s/512);P.mic=s>.05?Math.min(1.2,(s-.05)*9):0},90)}catch{G.set.mic=false;message('Kein Zugriff auf das Mikrofon.');menu('set')}saveSet()}
 // --- Ereignisse

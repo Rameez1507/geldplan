@@ -68,7 +68,7 @@ function keysInit(){
   addEventListener('contextmenu',ev=>ev.preventDefault());addEventListener('wheel',ev=>{if(!G.vr)inp.next=Math.sign(ev.deltaY)},{passive:true});
   document.addEventListener('pointerlockchange',()=>{if(!document.pointerLockElement&&!G.vr&&!G.paused&&!uiOpen()&&!G.auto&&Date.now()-(P.unl||0)>400)inp.menu=true});
 }
-export const uiOpen=()=>[...UIP].some(p=>p.m.visible&&p.b.length);
+export const uiOpen=()=>[...UIP].some(p=>p.m.visible&&p.b.length&&(G.mode==='menu'||p.m.position.distanceTo(G.head)<5));
 export const lock=()=>{try{const r=ren.domElement.requestPointerLock();r?.catch?.(()=>{})}catch{}};
 export const unlock=()=>{P.unl=Date.now();if(document.pointerLockElement)document.exitPointerLock()};
 // --- VR-Eingabe
