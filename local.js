@@ -20,7 +20,7 @@
     const obj = x => x && typeof x === 'object' && !Array.isArray(x);
     if (!obj(o) || !o.settings?.main?.ready || !COLLS.every(c => obj(o[c] ?? {}) && Object.values(o[c] ?? {}).every(obj))) return false;
     localStorage.setItem(KEY, JSON.stringify(Object.fromEntries(COLLS.map(c => [c, o[c] ?? {}])))); return true;
-  } };
+  }, reset() { localStorage.removeItem(KEY); } };
   navigator.storage?.persist?.().catch(() => {});
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 }

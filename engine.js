@@ -18,7 +18,8 @@ const Engine = (() => {
   }
 
   const every = i => Number(i.every) || 1;
-  const active = (i, ym) => ym >= (i.start || i.created || '0') && (!i.end || ym <= i.end);
+  // Ausgeschaltete Posten (off) zählen nirgends mit
+  const active = (i, ym) => !i.off && ym >= (i.start || i.created || '0') && (!i.end || ym <= i.end);
   const due = (i, ym) => active(i, ym) && (every(i) === 1 || (((diff(ym, i.due || ym) % every(i)) + every(i)) % every(i)) === 0);
   // Preisänderungen gelten ab dem Monat der Änderung; ältere Monate behalten den alten Betrag.
   function base(i, ym) {
@@ -47,7 +48,7 @@ const Engine = (() => {
     const fixed = monthlyFix + reserve;
     const bills = fix.filter(i => due(i, ym)).map(i => ({ item: i, amount: amount(d, i, ym), paid: !!valOf(d, ym, i.id).paid }));
     return { inc, regular, special, income: regular + special, monthlyFix, reserve, fixed, budgets, unplanned, variable, bills,
-      open: sum(bills.filter(b => !b.paid), b => b.amount) };
+      open: sum(bills.filter(b => !b.paid), b => b.amount), spent: sum(ms, s => s.amount) };
   }
   // Was in einem Monat zum Sparen da ist. Sondereinnahmen zählen bewusst nicht mit.
   function capacity(d, ym, now) {
@@ -132,20 +133,15 @@ const Engine = (() => {
     return Math.ceil(hi);
   }
 
-  // Wer zahlt was: gemeinsame Posten nach Einkommen oder halb/halb
-  function split(d, ym, now, saving) {
-    const m = month(d, ym, now), who = (list, f) => ({
-      a: sum(list.filter(x => x.w === 'a'), f), b: sum(list.filter(x => x.w === 'b'), f), both: sum(list.filter(x => x.w !== 'a' && x.w !== 'b'), f) });
-    const inc = who(m.inc.filter(i => every(i) === 1).map(i => ({ w: i.who, v: amount(d, i, ym) })), x => x.v);
-    const A = inc.a + inc.both / 2, B = inc.b + inc.both / 2;
-    const fix = d.items.filter(i => i.kind === 'fixed' && active(i, ym)).map(i => ({ w: i.who, v: every(i) === 1 ? amount(d, i, ym) : base(i, ym) / every(i) }));
-    const cost = who([...fix, ...m.budgets.map(b => ({ w: b.item.who, v: b.counts })), { w: 'both', v: m.unplanned + saving }], x => x.v);
-    const q = d.settings.split === 'half' || A + B <= 0 ? .5 : A / (A + B);
-    return { q, common: cost.both, a: { income: A, own: cost.a, share: cost.both * q, left: A - cost.a - cost.both * q },
-      b: { income: B, own: cost.b, share: cost.both * (1 - q), left: B - cost.b - cost.both * (1 - q) } };
+  // Ausgaben je Kategorie: Fixkosten (Jährliches anteilig) und eingetragene Ausgaben
+  function byCategory(d, ym) {
+    const out = {}, put = (k, v) => { if (v > 0) out[k] = (out[k] || 0) + v; }, cat = {};
+    for (const i of d.items) { cat[i.id] = i.cat || ''; if (i.kind === 'fixed' && active(i, ym)) put(i.cat || '', every(i) === 1 ? amount(d, i, ym) : base(i, ym) / every(i)); }
+    for (const x of d.spends) if (x.date.slice(0, 7) === ym) put(cat[x.item] || '', x.amount);
+    return Object.entries(out).map(([name, v]) => ({ name, v })).sort((a, b) => b.v - a.v);
   }
 
   function nextDue(i, now) { for (let k = 0; k < 24; k++) if (due(i, add(now, k))) return add(now, k); return null; }
-  return { r2, idx, add, diff, sum, parse, every, active, due, base, amount, spentIn, month, capacity, goalState, plan, missing, split, nextDue };
+  return { r2, idx, add, diff, sum, parse, every, active, due, base, amount, spentIn, month, capacity, goalState, plan, missing, byCategory, nextDue };
 })();
 if (typeof module !== 'undefined') module.exports = Engine;
