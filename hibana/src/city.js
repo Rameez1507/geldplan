@@ -4,8 +4,8 @@ import {Geo,col} from './geo.js';
 import {LAYERS as L,U,worldMat,lightMap} from './gfx.js';
 import {underDeck,B,nodes,edges,blocks,edgesNear,PIERS,KAI,PILLARS,HOME,FLOOR,DOOR_W,DOOR_H,WALLT,WALK,CELL,HALF,NC,addBox,removeBox,ground,yard,cityAt,floorAt,signal,ISLANDS,AIRFIELD,VOLC,dirOf} from './map.js';
 import {zoneAt} from './nature.js';
-import {tickInteriors,initInteriors} from './innen.js';
-export {interiorOf,loot,taken} from './innen.js';
+import {initInteriors} from './innen.js';
+export {interiorOf,loot,taken,tickInteriors,usesOf,floorsOf,callLift,liftState,floorName} from './innen.js';
 export const cityMat={};export const lamps=[];
 let scn;const DK={c:[.09,.1,.11],g:.4},UPN=[0,1,0];
 // ---------- Strassen: einmal fuer die ganze Welt, in Kacheln
@@ -84,7 +84,7 @@ const drop=(k,c)=>{for(const m of c.meshes){scn.remove(m);if(!m.mir)m.geometry.d
 export function tickCity(eye,dt,all){const R=[100,135,170][G.set.quality];if((ct-=dt)<0||all){ct=.3;for(const c of stat.values()){const d=Math.hypot(Math.max(0,Math.abs(c.x-eye.x)-SC/2),Math.max(0,Math.abs(c.z-eye.z)-SC/2));if(c.g)c.g.visible=d<1500;if(c.d)c.d.visible=d<2200;if(c.m)c.m.visible=d<150}for(const c of skyG.values())c.m.visible=Math.hypot(c.x-eye.x,c.z-eye.z)<[1700,2300,3000][G.set.quality];for(const[k,c]of near)if(Math.hypot((c.i+.5)*NCH-eye.x,(c.j+.5)*NCH-eye.z)>R+75)drop(k,c)}
   const t0=performance.now();do{if(!job){let b=null,q=R+30;const ci=Math.floor(eye.x/NCH),cj=Math.floor(eye.z/NCH),n=Math.ceil(R/NCH)+1;for(let i=ci-n;i<=ci+n;i++)for(let j=cj-n;j<=cj+n;j++){const d=Math.hypot((i+.5)*NCH-eye.x,(j+.5)*NCH-eye.z);if(d<q&&!near.has(i+','+j)){q=d;b=[i,j]}}if(!b)break;job=makeChunk(...b)}if(job.next().done)job=null}while(all||performance.now()-t0<(G.vr?1.6:3));
   if((lightT-=dt)<0||Math.hypot(eye.x-lx,eye.z-lz)>14){lightT=1.5;lx=eye.x;lz=eye.z;if(U.night.value>.02||all){lights.length=0;for(const c of near.values())lights.push(...c.lights);lightMap(eye,lights,Math.round(eye.y))}}
-  signals(eye);tickInteriors(eye,dt,all)}
+  signals(eye)}
 const SM=new T.Matrix4(),SQ=new T.Quaternion(),SC1=[new T.Color(.1,4,1.6),new T.Color(5,2.6,.2),new T.Color(5,.15,.08),new T.Color(.03,.03,.03)],ONE=V3(1,1,1),SP=V3(),SV=V3();
 function signals(eye){let n=0;for(const c of near.values())for(const s of c.sig){if(n>417)break;const st=signal(nodes[s.n],s.g,G.t);const on=s.ped?(st===2?0:2):st;for(let q=0;q<(s.ped?2:3);q++){const o=(q-(s.ped?.5:1))*(s.ped?.26:.34);SP.set(s.x+(s.ped?0:Math.cos(s.yaw)*o),s.y-(s.ped?o:0),s.z-(s.ped?0:Math.sin(s.yaw)*o));SM.compose(SP,SQ.setFromAxisAngle(SV.set(0,1,0),s.yaw),s.ped?SV.set(.72,.72,.72):ONE);sigM.setMatrixAt(n,SM);const v=s.ped?(q?0:2):q;sigM.setColorAt(n,v===on?SC1[v]:SC1[3]);n++}}sigM.count=n;sigM.instanceMatrix.needsUpdate=true;if(sigM.instanceColor)sigM.instanceColor.needsUpdate=true}
 // ---------- Boden der Bloecke: Vieleck am Gelaenderaster geschnitten, damit er genau auf yard() liegt

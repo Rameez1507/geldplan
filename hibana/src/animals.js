@@ -2,7 +2,7 @@
 import {T,G,V3,rnd,pick,clamp,damp,angDiff,rng,emit} from './core.js';
 import {Geo,col} from './geo.js';
 import {worldMat,depthMat,waveY} from './gfx.js';
-import {ground,slope,collide} from './map.js';
+import {ground,slope,collide,urban,cityAt,roadAt} from './map.js';
 const loftZ=(g,st,o)=>g.loft(st.map(([z,y,w,h])=>Array.from({length:o.m||10},(_,i)=>{const a=i/(o.m||10)*6.2832;return[Math.cos(a)*w,y+Math.sin(a)*h,z]})),o);
 // Vierbeiner: Rumpf, Hals, Kopf, 4 Beine (part 1-4)
 function quad(o){const g=new Geo().parts(),{L:l,H:h,w,leg}=o,c=o.c,b=o.b||c.map(v=>v*1.25);const cf=(r,i,p)=>p[1]<h-w*.5?b:c.map(v=>v*(.9+.2*Math.sin(p[2]*9+i)));
@@ -37,13 +37,13 @@ export const animals=()=>list;
 export function hitAnimal(o,d,max,dmg){let b=max,w=null;for(const a of list){if(a.dead||a.K.air&&0)continue;const c=S.set(a.x-o.x,a.y+(a.K.land?a.K.land.H*.8*a.s:0)-o.y,a.z-o.z),p=c.dot(d);if(p<0||p>b)continue;const r=a.K.land?a.K.land.L*.38*a.s:.4*a.K.sz;if(c.lengthSq()-p*p<r*r){b=p;w=a}}if(w){w.hp-=dmg;w.scare=8;if(w.hp<=0){w.dead=0.001;emit('hunt',w)}return{a:w,t:b}}return null}
 export function tickAnimals(dt,eye,P){if((t-=dt)<0){t=.6;list=list.filter(a=>Math.hypot(a.x-eye.x,a.z-eye.z)<(a.K.sea?75:150)&&!(a.dead>60));
     for(const k in KINDS){const K=KINDS[k],n=list.filter(a=>a.K===K).length;if(n>=K.n)continue;for(let q=0;q<5;q++){const a=rnd(6.283),r=K.sea?rnd(14,55):rnd(45,130),x=eye.x+Math.cos(a)*r,z=eye.z+Math.sin(a)*r,h=ground(x,z);
-      if(K.land){if(h<4.5||h>60||slope(x,z)>.6||Math.abs(x)<335&&z>0&&z<365||n>=(k==='hase'?5:3))continue;list.push({K,k,x,z,y:h,yaw:rnd(6.28),v:0,ph:rnd(6),am:0,s:rnd(...K.land.s),hp:k==='hase'?20:70,t:rnd(4)});break}
+      if(K.land){if(h<4.5||h>240||slope(x,z)>.6||urban(x,z)>.3||cityAt(x,z)||roadAt(x,z)||n>=(k==='hase'?5:3))continue;list.push({K,k,x,z,y:h,yaw:rnd(6.28),v:0,ph:rnd(6),am:0,s:rnd(...K.land.s),hp:k==='hase'?20:70,t:rnd(4)});break}
       if(K.sea){if(eye.y>16||h>(K.deep?-7:-2.6))continue;const y=rnd(Math.max(h+.8,-14),K.jump?-1:-.9),c=K.school||1,ld={K,k,x,z,y,yaw:rnd(6.28),v:K.sp,ph:rnd(6),am:1,s:K.sz*rnd(.85,1.2),hp:40,t:rnd(5),ly:y};list.push(ld);for(let i=1;i<c&&n+i<K.n;i++)list.push({...ld,ld,ox:rnd(-1.8,1.8),oy:rnd(-.8,.8),oz:rnd(-2,2),s:K.sz*rnd(.8,1.2),ph:rnd(6)});break}
       if(K.air){const ld={K,k,x,z,y:Math.max(h,0)+rnd(14,34),yaw:rnd(6.28),v:8,ph:rnd(6),am:.6,s:K.sz,hp:10,t:rnd(4)};list.push(ld);for(let i=1;i<4;i++)list.push({...ld,ld,ox:rnd(-5,5),oy:rnd(-2,2),oz:rnd(-5,5),ph:rnd(6)});break}}}}
   for(const a of list){const K=a.K,d=Math.hypot(a.x-eye.x,a.z-eye.z);a.t-=dt;a.scare=Math.max(0,(a.scare||0)-dt);
     if(a.dead){a.dead+=dt;a.am=K.land?-1:0;if(K.land)a.y=ground(a.x,a.z);else a.y=damp(a.y,K.sea?-.1:Math.max(0,ground(a.x,a.z)),2,dt);continue}
     if(K.land){const L=K.land;if(d<(P.crouch?6:13)+(P.car?12:0))a.scare=5;if(a.scare>0){const y=Math.atan2(-(a.x-eye.x),-(a.z-eye.z))+(L.mad&&d<9?Math.PI:0);a.yaw+=angDiff(y,a.yaw)*Math.min(1,dt*5);a.tv=L.sp;if(L.mad&&d<1.3&&(a.bt||0)<G.t){a.bt=G.t+1.2;P.hurt(9,O.set(a.x,a.y+.5,a.z))}}else if(a.t<0){a.t=rnd(2,7);a.tv=Math.random()<.5?0:rnd(.6,1.2);a.ty=a.yaw+rnd(-1.4,1.4)}else if(a.ty!==undefined)a.yaw+=angDiff(a.ty,a.yaw)*dt*1.5;
-      a.v=damp(a.v,a.tv||0,4,dt);const nx=a.x-Math.sin(a.yaw)*a.v*dt,nz=a.z-Math.cos(a.yaw)*a.v*dt,h=ground(nx,nz);if(h<2.5||h>75||Math.abs(nx)<326&&nz>8&&nz<354){a.yaw+=2.2;a.ty=a.yaw}else{const p={x:nx,z:nz};collide(p,.25,h,h+1);a.x=p.x;a.z=p.z;a.y=h}a.ph+=a.v*dt*(3.4/L.H);a.am=damp(a.am,clamp(a.v/3,0,1.2),6,dt);a.pitch=0}
+      a.v=damp(a.v,a.tv||0,4,dt);const nx=a.x-Math.sin(a.yaw)*a.v*dt,nz=a.z-Math.cos(a.yaw)*a.v*dt,h=ground(nx,nz);if(h<2.5||h>300||cityAt(nx,nz)){a.yaw+=2.2;a.ty=a.yaw}else{const p={x:nx,z:nz};collide(p,.25,h,h+1);a.x=p.x;a.z=p.z;a.y=h}a.ph+=a.v*dt*(3.4/L.H);a.am=damp(a.am,clamp(a.v/3,0,1.2),6,dt);a.pitch=0}
     else if(a.ld&&!a.ld.dead&&list.includes(a.ld)){const l=a.ld,c=Math.cos(l.yaw),s=Math.sin(l.yaw);a.x=damp(a.x,l.x+a.ox*c+a.oz*s,1.6,dt);a.z=damp(a.z,l.z-a.ox*s+a.oz*c,1.6,dt);a.y=damp(a.y,l.y+a.oy,2,dt);a.yaw+=angDiff(l.yaw,a.yaw)*dt*3;a.pitch=l.pitch;a.ph+=dt*9}
     else{if(a.t<0){a.t=rnd(2.5,6);a.ty=a.yaw+rnd(-1.3,1.3);a.ly=K.air?rnd(12,34)+Math.max(0,ground(a.x,a.z)):rnd(-12,-1)}let sp=K.sp;
       if(K.bite&&P.swim&&d<26){const y=Math.atan2(a.x-eye.x,a.z-eye.z);a.ty=y;a.ly=eye.y-.3;sp=d<14?5:3.4;a.hunt=true;if(d<1.6&&(a.bt||0)<G.t){a.bt=G.t+2.4;P.hurt(26,O.set(a.x,a.y,a.z));emit('bite',a);a.ty=y+2.6;a.t=3}}else if(K.sea&&!K.deep&&d<2.4){a.ty=Math.atan2(-(a.x-eye.x),-(a.z-eye.z));sp*=2.5}

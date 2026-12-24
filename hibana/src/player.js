@@ -1,8 +1,7 @@
 // Spieler: Koerper, Haende, Bewegung, Schwimmen, Fahren, Waffen; VR und Tastatur/Maus
 import {T,G,V3,clamp,lerp,damp,angDiff,rnd,emit,on} from './core.js';
-import {Geo,col} from './geo.js';
-import {worldMat,waveY,LAYERS as L,U} from './gfx.js';
-import {collide,floorAt,ground,insideOf,near} from './map.js';
+import {waveY,U} from './gfx.js';
+import {collide,floorAt,ground,insideOf,near,roadAt} from './map.js';
 import {WEAPONS,AMMO,MUZ,weaponMesh,isLong} from './weapons.js';
 import {vehicles,drive,fwd,local,spawn,matOf} from './vehicles.js';
 import {shoot,hit,N,scare,crime,wanted} from './npc.js';
@@ -10,20 +9,14 @@ import {hitAnimal} from './animals.js';
 import {muzzle,tracer,splash,blood} from './fx.js';
 import {sfx} from './audio.js';
 import {UI,pointer,anyOpen,ptr,fade} from './ui.js';
-import {SKIN,CLOTH} from './people.js';
+import {handGeo,handMat} from './people.js';
 export const P={pos:V3(),vy:0,yaw:0,pitch:0,hp:100,armor:0,money:350,w:'faust',ws:['faust'],mag:{},ammo:{},car:null,crouch:false,swim:false,air:1,stam:1,speed:0,dead:false,frozen:true,hurtK:0,recoil:0,hands:{},cd:0,re:0,hero:null,ch:1.64,gasI:0};
 export const inp={mx:0,my:0,turn:0,fire:false,fired:false,use:false,useHold:false,reload:false,next:0,jump:false,up:false,sprint:false,crouch:false,phone:false,menu:false,gas:0,brake:0,steer:0,hand:false,click:false,radio:false,horn:false};
 G.head=V3();G.headQ=new T.Quaternion();G.headYaw=0;const keys={};let ren,cam,rig;const v=V3(),v2=V3(),q=new T.Quaternion(),e=new T.Euler(0,0,0,'YXZ');
-function handGeo(right){const g=new Geo().parts(),s=right?1:-1;g.part=0;const tube=(a,b,r1,r2,o={})=>{const A=V3(...a),B=V3(...b),d=B.clone().sub(A).normalize(),x=V3(0,1,0).cross(d);if(x.lengthSq()<.01)x.set(1,0,0);x.normalize();const y=d.clone().cross(x);g.loft([[A,r1*.7,-.004],[A,r1,0],[B,r2,0],[B,r2*.6,.005]].map(([p,r,k])=>Array.from({length:8},(_,i)=>{const a=i/8*6.2832,c=p.clone().addScaledVector(d,k).addScaledVector(x,Math.cos(a)*r).addScaledVector(y,Math.sin(a)*r);return[c.x,c.y,c.z]})),o)};
-  // Faust um einen Griff: Handflaeche innen, Finger gebeugt; Zeigefinger vorn
-  g.loft([[.045,.016,.028],[.02,.018,.036],[-.02,.017,.04],[-.045,.014,.038]].map(([z,w,h])=>Array.from({length:10},(_,i)=>{const a=i/10*6.2832;return[s*.022+Math.cos(a)*w,-.03+Math.sin(a)*h,z]})),{});
-  for(let i=0;i<4;i++){const y=-.004-i*.019,l=i===0?1.12:1-.04*i;g.ball(s*.02,y,-.044,.0105,.0105,.0105,{h:4,m:8});tube([s*.02,y,-.044],[s*-.006,y-.003,-.066*l],.0098,.009);tube([s*-.006,y-.003,-.066*l],[s*-.021,y-.005,-.044*l],.009,.0078);if(i)tube([s*-.021,y-.005,-.044*l],[s*-.01,y-.005,-.026],.0078,.0068)}
-  tube([s*.012,-.012,.03],[s*-.008,.012,-.002],.013,.011);tube([s*-.008,.012,-.002],[s*-.012,.014,-.03],.0105,.0085);tube([s*.022,-.034,.045],[s*.024,-.05,.1],.025,.027);
-  g.part=1;tube([s*.024,-.048,.085],[s*.03,-.1,.3],.034,.046,{l:L.fabric,su:2,sv:3});return g.build()}
-export const handCol={s:{value:new T.Color()},t:{value:new T.Color()}};
+/** Haende der gewaehlten Figur */
+export function setHands(skin){const m=handMat(skin);for(const s of['right','left']){const h=P.hands[s];if(!h)continue;h.m.geometry.dispose();h.m.geometry=handGeo(skin,s==='right');h.m.material=m}}
 export function initPlayer(renderer,scene,camera){ren=renderer;cam=camera;rig=P.rig=new T.Group();rig.add(cam);scene.add(rig);P.cam=cam;
-  const mat=worldMat({key:'hand',env:.5,head:'attribute float part;varying float vP;',vert:'vP=part;',fhead:'varying float vP;uniform vec3 cs,ct;',uniforms:{cs:handCol.s,ct:handCol.t},frag:'diffuseColor.rgb=tx.rgb*mix(cs,ct,step(.5,vP));'});
-  for(const s of['right','left']){const h=P.hands[s]={s,g:new T.Group(),src:null,pv:V3(),vel:V3(),grab:false,wp:null};h.m=new T.Mesh(handGeo(s==='right'),mat);h.m.castShadow=true;h.g.add(h.m);h.beam=new T.Mesh(new T.BoxGeometry(.003,.003,1).translate(0,0,-.5),new T.MeshBasicMaterial({color:0xff8a5a,transparent:true,opacity:.65,depthTest:false,fog:false}));h.beam.renderOrder=62;h.beam.visible=false;h.g.add(h.beam);rig.add(h.g)}
+  for(const s of['right','left']){const h=P.hands[s]={s,g:new T.Group(),src:null,pv:V3(),vel:V3(),grab:false,wp:null};h.m=new T.Mesh(new T.BufferGeometry(),new T.MeshBasicMaterial());h.m.castShadow=true;h.g.add(h.m);h.beam=new T.Mesh(new T.BoxGeometry(.003,.003,1).translate(0,0,-.5),new T.MeshBasicMaterial({color:0xff8a5a,transparent:true,opacity:.65,depthTest:false,fog:false}));h.beam.renderOrder=62;h.beam.visible=false;h.g.add(h.beam);rig.add(h.g)}
   P.dot=new T.Mesh(new T.SphereGeometry(.009,8,6),new T.MeshBasicMaterial({color:0xffc070,depthTest:false,fog:false}));P.dot.renderOrder=63;P.dot.visible=false;scene.add(P.dot);P.aim=new T.Mesh(new T.RingGeometry(.0035,.0055,16),new T.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.75,depthTest:false,fog:false}));P.aim.position.z=-.7;P.aim.renderOrder=45;cam.add(P.aim);
   addEventListener('keydown',ev=>{if(ev.repeat)return;const c=ev.code;keys[c]=1;if(G.vr)return;if(['Tab','Space','ArrowUp','ArrowDown'].includes(c))ev.preventDefault();if(c==='KeyE'||c==='KeyF')inp.use=true;if(c==='KeyR'){if(P.car)inp.radio=true;else inp.reload=true}if(c==='Tab')inp.phone=true;if(c==='Escape'||c==='KeyP')inp.menu=true;if(c==='KeyC')inp.crouch=true;if(c==='Space')inp.jump=true;if(c==='KeyH')inp.horn=true;const n=+c.replace('Digit','');if(n>=1&&n<=9&&P.ws[n-1])equip(P.ws[n-1])});
   addEventListener('keyup',ev=>{keys[ev.code]=0});addEventListener('blur',()=>{for(const k in keys)keys[k]=0;inp.md=false});const el=ren.domElement;
@@ -76,7 +69,7 @@ function walking(dt){headUpdate();if(G.vr){P.pos.x=G.head.x;P.pos.z=G.head.z}
   if(P.swim){P.vel||=V3();v.set(mx,0,mz_).applyQuaternion(G.headQ);const k=P.sprinting?3.6:2.3;P.vel.lerp(v.multiplyScalar(k),1-Math.exp(-2.6*dt));if(G.vr)for(const s of['right','left']){const h=P.hands[s];if(h.on&&h.vel.length()>.7)P.vel.addScaledVector(v2.copy(h.vel).applyQuaternion(rig.quaternion),-dt*1.5)}const eyeY=G.head.y,sf=wy+.1;if(inp.up)P.vel.y+=5*dt;if(P.crouch||keys.KeyC)P.vel.y-=5*dt;else if(eyeY<sf&&eyeY>sf-1&&l<.2)P.vel.y+=1.6*dt;P.crouch=false;P.vel.clampLength(0,4.6);
     p.x+=P.vel.x*dt;p.z+=P.vel.z*dt;let ny=P.pos.y+P.vel.y*dt,mxY=sf-1.6;if(ny>mxY){ny=mxY;P.vel.y=Math.min(0,P.vel.y)}P.pos.y=Math.max(ny,fl);P.speed=P.vel.length();const un=eyeY<wy-.03;P.air=clamp(P.air+(un?-dt/38:dt*.5));if(un&&P.air<=0){P.hurtT=(P.hurtT||0)-dt;if(P.hurtT<0){P.hurtT=1;P.hurt(12)}}if(P.speed>1&&!un&&(bob+=P.speed*dt)>2){bob=0;splash(V3(P.pos.x,0,P.pos.z),.4);sfx('splash',null,{v:.25,r:1.3})}}
   else{P.air=clamp(P.air+dt);if(l>.05){const c=Math.cos(yaw),s=Math.sin(yaw),k=sp*dt*(deep>.6?.55:1);p.x+=(mx*c+mz_*s)*k;p.z+=(-mx*s+mz_*c)*k}
-    collide(p,.26,P.pos.y,P.pos.y+(P.crouch?1.05:1.7));const nf=floorAt(p.x,p.z,P.pos.y+.12);if(nf-P.pos.y>.05&&ground(p.x,p.z)>P.pos.y){const st=(ground(p.x,p.z)-ground(P.pos.x,P.pos.z))/Math.max(.001,Math.hypot(p.x-P.pos.x,p.z-P.pos.z));if(st>1.35){p.x=P.pos.x;p.z=P.pos.z}}
+    collide(p,.26,P.pos.y,P.pos.y+(P.crouch?1.05:1.7));const nf=floorAt(p.x,p.z,P.pos.y+.12);if(nf-P.pos.y>.05&&ground(p.x,p.z)>P.pos.y&&!P.inside){const st=(ground(p.x,p.z)-ground(P.pos.x,P.pos.z))/Math.max(.001,Math.hypot(p.x-P.pos.x,p.z-P.pos.z));if(st>1.35){p.x=P.pos.x;p.z=P.pos.z}}
     const gy=floorAt(p.x,p.z,P.pos.y+.12);if(inp.jump&&P.pos.y<=gy+.03){P.vy=4.6;P.pos.y+=.02}if(P.pos.y>gy+.02||P.vy>0){P.vy-=11.5*dt;P.pos.y+=P.vy*dt;if(P.pos.y<=gy){if(P.vy<-11)P.hurt((-P.vy-10)*9);if(P.vy<-3){sfx('thump',null,{v:.4});rumble(.4,60)}P.pos.y=gy;P.vy=0}else if(P.pos.y-gy<.4&&P.vy<=0&&P.vy>-2)P.pos.y=damp(P.pos.y,gy,16,dt)}else P.pos.y=P.pos.y<gy?Math.min(gy,damp(P.pos.y,gy,18,dt)+.002):gy;
     P.speed=l*sp;if(l>.1&&P.pos.y<=gy+.05&&(bob+=l*sp*dt)>(P.sprinting?2.3:1.55)){bob=0;const wet=U.wet.value>.3||deep>.05;sfx(wet?'wet':'step',null,{v:P.crouch?.1:P.sprinting?.4:.25})}}
   if(G.vr){rig.position.x+=p.x-P.pos.x;rig.position.z+=p.z-P.pos.z;P.co=damp(P.co||0,P.crouch?-.6:0,10,dt);rig.position.y=P.pos.y+P.co+(G.set.seated?.45:0)}else{P.ch=damp(P.ch,P.crouch?1:1.64,10,dt);rig.position.set(p.x,P.pos.y,p.z);rig.rotation.set(0,0,0);cam.position.set(0,P.ch+(l>.1&&!P.swim?Math.sin(bob*4)*.018:0),0);cam.rotation.set(P.pitch,P.yaw,0,'YXZ')}P.pos.x=p.x;P.pos.z=p.z}
