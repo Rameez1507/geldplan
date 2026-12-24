@@ -51,5 +51,6 @@ function win(){const o=M.on;if(!o)return;P.money+=o.m.pay||0;if(o.kind==='story'
 export function fail(t){if(!M.on)return;cancel('mission');hush();clearNpc(n=>n.foe);clean();sfx('bad');msg('Gescheitert',t,'#ff4a3c',4.5)}
 on('dead',()=>fail('Du wurdest ausgeschaltet.'));on('busted',()=>fail('Du wurdest verhaftet.'));
 /** Startpunkte auf der Karte */
-export const spots=()=>{const l=[];if(M.on)return l;const s=STORY[M.done];if(s)l.push({...s.at(),n:s.n,m:s,kind:'story',c:s.who==='d'?'#ff6fae':'#4cc3ff'});for(const r of RACES)l.push({...r.at,n:r.n,m:r,kind:'race',c:'#ffd23e'});return l};
+let spL=null,spT=-9,spK='';export const spots=()=>{const k=M.done+'|'+!!M.on;if(spL&&k===spK&&Math.abs(G.t-spT)<.5)return spL;spT=G.t;spK=k;return spL=spots0()};
+const spots0=()=>{const l=[];if(M.on)return l;const s=STORY[M.done];if(s)l.push({...s.at(),n:s.n,m:s,kind:'story',c:s.who==='d'?'#ff6fae':'#4cc3ff'});for(const r of RACES)l.push({...r.at,n:r.n,m:r,kind:'race',c:'#ffd23e'});return l};
 export function tickMissions(dt){if(M.timer!=null&&M.on){M.timer-=dt;if(M.timer<=0){M.timer=null;fail('Die Zeit ist um.')}}}
