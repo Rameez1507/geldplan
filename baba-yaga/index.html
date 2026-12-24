@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Баба-Яга: VR-Horror</title><meta name="description" content="Eine Nacht im Haus der Baba Jaga. VR-Horrorspiel für Meta Quest im Browser."><meta name="theme-color" content="#050403">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' fill='%23060403'/><circle cx='11' cy='15' r='3' fill='%23ff5a20'/><circle cx='21' cy='15' r='3' fill='%23ff5a20'/></svg>">
+<style>
+html,body{margin:0;height:100%;background:#000;overflow:hidden;color:#e6d3b2;font-family:"Playfair Display","PT Serif","Noto Serif",Georgia,"Times New Roman",serif}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;image-rendering:auto}
+#over{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.1rem;padding:1.5rem;box-sizing:border-box;text-align:center;background:radial-gradient(ellipse at 50% 42%,rgba(60,12,6,.35),rgba(0,0,0,.86) 62%)}
+[hidden]{display:none!important}
+h1{font-size:clamp(3rem,11vw,7.5rem);letter-spacing:.06em;margin:0;line-height:1;text-shadow:0 0 38px #a01208,0 0 4px #000;animation:f 7s infinite}
+@keyframes f{0%,41%,44%,71%,100%{opacity:1}42%{opacity:.35}43%{opacity:.85}72%{opacity:.5}73%{opacity:1}}
+p{margin:0;max-width:34rem;line-height:1.5;color:#b89c74}#tip{font-style:italic;min-height:1.5em}
+#bar{width:min(24rem,80vw);height:3px;background:#2a1d14;margin:.6rem auto}#bar i{display:block;height:100%;width:0;background:#b3301a;box-shadow:0 0 12px #b3301a}
+button{font:inherit;font-size:1.25rem;color:#f2e2c4;background:rgba(40,10,6,.75);border:1px solid #8a5a3a;padding:.8rem 1.9rem;margin:.3rem;cursor:pointer}button:hover,button:focus-visible{background:#6d170d;outline:2px solid #e8c9a0}
+#vr{font-size:1.55rem;background:#6d170d}small{color:#8d7757;max-width:36rem;line-height:1.45}
+@media (prefers-reduced-motion:reduce){h1{animation:none}}
+</style>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js","three/addons/":"./vendor/addons/"}}</script></head>
+<body><canvas></canvas>
+<div id="over"><h1>БАБА-ЯГА</h1><p id="tip"></p>
+<div id="load"><div id="bar"><i></i></div><small id="pc">0 %</small></div>
+<div id="go" hidden><button id="vr" hidden>In VR betreten</button><button id="pcb">Am Bildschirm spielen</button>
+<p id="novr" hidden>Für VR diese Seite im Browser der Meta Quest öffnen.</p></div><p id="st"></p>
+<small>Enthält Schreckmomente, flackerndes Licht und laute Geräusche. Nicht geeignet für Kinder und bei lichtempfindlicher Epilepsie. Mit Kopfhörern spielen, Spielbereich frei räumen.</small></div>
+<script type="module" src="src/main.js"></script></body></html>

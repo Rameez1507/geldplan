@@ -1,0 +1,30 @@
+# БАБА-ЯГА
+
+VR-Horrorspiel für die Meta Quest 2 (und den Bildschirm), läuft als Webseite im Browser. Kein Installieren, kein Build-Schritt.
+
+**Auf der Quest:** Seite im Meta-Browser öffnen, warten bis geladen ist (rund 23 MB), „In VR betreten“.
+
+## Lokal starten
+```
+cd baba-yaga && python3 -m http.server 8000
+```
+VR braucht HTTPS oder `localhost`.
+
+## Aufbau
+| Pfad | Inhalt |
+|---|---|
+| `src/main.js` | Start, Menü, Spielschleife |
+| `src/story.js` | Gegenstände, Rätsel, Kapitel, Spielstand |
+| `src/yaga.js` | Baba Jaga: Sehen, Hören, Suchen, Jagen |
+| `src/nav.js` | Wände, Böden, Wegfindung, Schallwege |
+| `src/scares.js` | Schreckmomente, Ratten, Insekten |
+| `src/forest.js` | Finale im Wald, Enden |
+| `src/player.js` | Bewegung, Hände, Verstecke, Taschenlampe, VR-Eingabe |
+| `src/gfx.js`, `src/world.js` | Materialien, Licht, Türen, Sichtbarkeit |
+| `src/text.js` | alle Texte |
+| `tools/` | Python-Skripte, die Haus, Licht, Modelle und Töne erzeugt haben (Blender `bpy`) |
+
+Der Grundriss steht in `tools/layout.py`. Wer ihn ändert, muss das Licht neu backen: `build_level.py <arbeitsordner> geo`, dann `bake moon|lamp|fire 40`, dann `pack`, danach `finish.py`.
+
+## Rechte
+Modelle, Geräusche und Stimmen Dritter stehen mit Urheber und Lizenz in `data/credits.json` und im Spiel unter „Mitwirkende“. Das Dorf, die Figuren und die Lieder stammen aus russischen Volksmärchen.
