@@ -2,6 +2,7 @@
 import {T,G,V3,clamp,lerp,damp,rnd,pick,emit,on,script,cancel,smooth,angDiff,shuffle} from './core.js';
 import {A} from './assets.js';
 import {skinned,point,U} from './gfx.js';
+import {gorePrep,goreMat,eyeGlow,EYE} from './gore.js';
 import {N,LV,floorY,roomAt,path,pathLen,los,hearing,roomPoint,lvOf} from './nav.js';
 import {W,flick} from './world.js';
 import {P,rumble,noSlat} from './player.js';
@@ -13,11 +14,11 @@ export const D=[ // leicht, normal, Albtraum
  {walk:1.25,run:2.83,hear:1.2,see:.95,check:.32,pull:.45,lose:6.5,range:15,bold:1.1}];
 export const Y={pos:V3(0,-50,0),yaw:0,state:'away',path:null,i:0,see:0,t:0,used:{},heat:.3,menace:0,on:false,speed:0,avail:()=>true,log:[]};
 const v=V3(),v2=V3(),q=new T.Quaternion(),q2=new T.Quaternion(),X=V3(1,0,0),bones={};let mx,act={},cur=null,breath=null,g;
-const dd=()=>{const d=D[G.diff],n=Math.min(4,G.night-1)*.035;return{...d,walk:d.walk*(1+n),run:d.run*(1+n),hear:d.hear*(1+n),see:d.see*(1+n)}};
+const dd=()=>{const d=D[G.diff],n=Math.min(4,G.night-1)*.035;const h=Y.hex||1;return{...d,walk:d.walk*(1+n)*h,run:d.run*(1+n)*h,hear:d.hear*(1+n),see:d.see*(1+n)*(Y.blind||1)}};
 export function initYaga(scene){
   const m=A.glb.yaga;g=Y.g=new T.Group();g.add(m.scene);Y.m=m.scene;scene.add(g);g.visible=false;
-  m.scene.traverse(o=>{if(o.isBone)bones[o.name.replace('Base_Human','').replace(/_\d+$/,'')]=o;if(o.isMesh&&/eye/i.test(o.material.name)){o.material.emissive=new T.Color(1,.75,.4);o.material.emissiveIntensity=.55}});
-  skinned(g,'yaga',{bright:1.15});Y.bones=bones;
+  m.scene.traverse(o=>{if(o.isBone)bones[o.name.replace('Base_Human','').replace(/_\d+$/,'')]=o;});gorePrep(m.scene);
+  skinned(g,'yaga',{bright:1.15});goreMat(g);Y.bones=bones;eyeGlow(g,Y);
   mx=new T.AnimationMixer(m.scene);for(const c of m.animations){const a=act[c.name.replace('_InPlace','')]=mx.clipAction(c);if(c.name==='FallingBack'||c.name==='Attack'){a.setLoop(T.LoopOnce);a.clampWhenFinished=true}}
   on('noise',n=>Y.hear(n));on('hide',id=>{Y.sawHide=Y.state==='chase'&&(Y.vis||G.t-Y.lastSee<.6)?id:null;Y.used[id]=(Y.used[id]||0)+1});on('unhide',()=>{Y.sawHide=null});
 }
@@ -25,14 +26,14 @@ function anim(n,f=.25,ts=1){const a=act[n];if(!a)return;a.timeScale=ts;if(cur===
 const set=s=>{if(Y.state!==s){Y.log.push([+G.t.toFixed(1),s]);if(Y.log.length>200)Y.log.shift();Y.state=s;Y.t=0;Y.sub=null}};
 /** Stimme mit Mindestabstand */
 export function voice(n,force){if(!force&&G.t-(Y.vt||-9)<7)return;Y.vt=G.t;Y.cv?.stop?.();v.copy(Y.pos);v.y+=1.65;Y.cv=say('y_'+n,v.clone(),{v:1.15,ref:3,follow:bones.HeadJaw,maxd:26});Y.talk=Y.cv.dur}
-export function spawn(p,yaw=0){Y.pos.set(p.x,p.y,p.z);Y.yaw=yaw;Y.on=true;g.visible=true;Y.path=null;Y.see=0;anim('Idle',0);if(!breath||breath.done)breath=sfx('breath_y',v.set(p.x,p.y+1.6,p.z),{loop:true,v:.55,ref:1.3,follow:bones.HeadJaw});set('patrol');Y.wait=1}
+export function spawn(p,yaw=0){untrap();Y.pos.set(p.x,p.y,p.z);Y.yaw=yaw;Y.on=true;g.visible=true;Y.path=null;Y.see=0;anim('Idle',0);if(!breath||breath.done)breath=sfx('breath_y',v.set(p.x,p.y+1.6,p.z),{loop:true,v:.55,ref:1.3,follow:bones.HeadJaw});set('patrol');Y.wait=1}
 export const setAnim=(n,ts)=>anim(n,.2,ts);
-export function away(s=60){Y.on=false;g.visible=false;Y.pos.y=-50;breath?.stop(.5);breath=null;set('away');Y.back=s;Y.see=0;Y.path=null}
+export function away(s=60){G.yd=99;untrap();Y.on=false;g.visible=false;Y.pos.y=-50;breath?.stop(.5);breath=null;set('away');Y.back=s;Y.see=0;Y.path=null}
 export function goTo(p,then){const w=path(Y.pos,p);if(!w)return false;Y.path=w;Y.i=0;Y.then=then;Y.stuck=0;return true}
 /** Abstand auf dem Laufweg */
 export const pdist=()=>{const w=path(Y.pos,P.pos);return w?pathLen(Y.pos,w):99};
 Y.hear=n=>{
-  if(!Y.on||Y.state==='stun'||Y.state==='scene'||Y.state==='catch'||P.dead)return;const d=hearing({x:n.p.x,y:n.p.y+.5,z:n.p.z},{x:Y.pos.x,y:Y.pos.y+1.2,z:Y.pos.z}).d,R=n.r*dd().hear;
+  if(!Y.on||Y.state==='stun'||Y.state==='trapped'||Y.state==='scene'||Y.state==='catch'||P.dead)return;const d=hearing({x:n.p.x,y:n.p.y+.5,z:n.p.z},{x:Y.pos.x,y:Y.pos.y+1.2,z:Y.pos.z}).d,R=n.r*dd().hear;
   if(d>R)return;
   if(Y.state==='chase'){if(!Y.vis){Y.last.copy(n.p);Y.lost=0}return}
   if(n.k==='versteck'&&P.hidden&&d<3.2){Y.sus=(Y.sus||0)+.5}
@@ -61,7 +62,7 @@ function follow(sp,dt){
   if(!Y.path)return true;const w=Y.path[Y.i];if(!w){Y.path=null;Y.then?.();return true}
   if(Y.doorT>0){Y.doorT-=dt;anim('Idle',.2);return false}
   for(const d of W.doorList){if(d.solid&&Math.abs(d.y-Y.pos.y)<1&&d.open<.4){const dx=d.pos.x-Y.pos.x,dz=d.pos.z-Y.pos.z,l=Math.hypot(dx,dz);if(l<1.0){const u=Math.hypot(w.x-Y.pos.x,w.z-Y.pos.z)||1;const nx=(w.x-Y.pos.x)/u,nz=(w.z-Y.pos.z)/u;const across=d.ax==='z'?(Y.pos.z-d.ln)*(w.z-d.ln)<0||Math.abs(nz)>.5&&dz*nz>0&&Math.abs(dx)<.6:(Y.pos.x-d.ln)*(w.x-d.ln)<0||Math.abs(nx)>.5&&dx*nx>0&&Math.abs(dz)<.6;
-      if(across&&d.to===0){const f=Y.state==='chase';if(f)sfx('pound',d.pos,{v:1});d.set(1,Y.pos,f?2.6:Y.state==='patrol'?.55:.9);d.byHer=true;Y.doorT=f?1.15:.85;return false}
+      if(across&&d.to<.45){const f=Y.state==='chase';if(f)sfx('pound',d.pos,{v:1});d.set(1,Y.pos,f?2.6:Y.state==='patrol'?.55:.9);d.byHer=true;Y.doorT=f?1.15:.85;return false}
       if(across){Y.doorT=.12;return false}}}}
   const at=speedTo(w,sp,dt);anim(sp>2?'Run':'Walk',.25,sp>2?sp/3.0:sp/1.05);Y.speed=sp;
   Y.stuck=(Y.stuck||0)+dt;if(at){Y.i++;Y.stuck=0}else if(Y.stuck>7){Y.pos.set(w.x,w.y??floorY(w.x,w.z,Y.pos.y),w.z);Y.stuck=0}
@@ -129,8 +130,13 @@ export function startChase(){
   if(Y.state==='chase'||P.dead)return;Y.last=(Y.last||V3()).copy(P.pos);Y.lost=0;Y.rp=0;set('chase');Y.sub='shock';Y.see=1;voice(pick(['see','run']),true);sfx('scream3',Y.pos.clone().setY(Y.pos.y+1.6),{v:.8,ref:3});sfx(pick(['sting0','sting1','sting2']),null,{v:.6});P.shake=.5;rumble('both',.9,260);flick(roomAt(Y.pos.x,Y.pos.z,Y.pos.y+.1),3,1.3);emit('chase');
 }
 export function stun(s,hard){
-  if(!Y.on||Y.state==='stun'||Y.state==='catch'||Y.state==='scene')return false;set('stun');Y.stunT=s;Y.hard=hard;Y.path=null;Y.see=0;if(hard){anim('FallingBack',.08);sfx('scream2',Y.pos.clone().setY(1.6+Y.pos.y),{v:1.1,ref:3})}else{anim('Idle',.1);sfx('growl',Y.pos.clone().setY(1.6+Y.pos.y),{v:1,ref:2.5})}setTimeout(()=>voice('stun',true),500);emit('stunned');return true;
+  if(!Y.on||['stun','catch','scene','trapped'].includes(Y.state))return false;set('stun');Y.stunT=s;Y.hard=hard;Y.path=null;Y.see=0;if(hard){anim('FallingBack',.08);sfx('scream2',Y.pos.clone().setY(1.6+Y.pos.y),{v:1.1,ref:3})}else{anim('Idle',.1);sfx('growl',Y.pos.clone().setY(1.6+Y.pos.y),{v:1,ref:2.5})}setTimeout(()=>voice('stun',true),500);emit('stunned');return true;
 }
+/** In der Vorratskammer eingesperrt: sie haemmert gegen die Tuer und bricht dann aus */
+export function trap(s){set('trapped');Y.stunT=s;Y.path=null;Y.see=0;Y.pk=0;const d=W.doors.d_pan;d.locked='riegel';W.doors.d_gp.locked='riegel';voice('stun',true);emit('stunned')}
+export const untrap=()=>{W.doors.d_pan.p.position.z=0;for(const k of['d_pan','d_gp'])if(W.doors[k].locked==='riegel')W.doors[k].locked=null};
+function trapped(dt){const d=W.doors.d_pan;Y.yaw+=angDiff(Math.atan2(d.pos.x-Y.pos.x,d.pos.z-Y.pos.z),Y.yaw)*(1-Math.exp(-5*dt));if(Math.hypot(d.pos.x-Y.pos.x,d.pos.z-.55-Y.pos.z)>.25&&Y.t<6){v.set(d.pos.x,0,d.pos.z-.6);speedTo(v.clone(),1.6,dt);anim('Walk',.2,1.4)}else{anim('Idle',.2);Y.pk-=dt;if(Y.pk<0){Y.pk=rnd(.5,1.5);sfx('pound',d.pos,{v:1.2,ref:3,r:rnd(.8,1)});d.p.position.z=.02;Y.lean=.5;if(Math.random()<.2)voice(pick(['door','come','bones']))}d.p.position.z*=.8}
+  if(Y.t>Y.stunT){d.p.position.z=0;untrap();sfx('crack',d.pos,{v:1.3,ref:4});d.set(1,Y.pos,3);Y.heat=.8;Y.last=(Y.last||V3()).copy(P.pos);investigate(P.pos,true)}}
 export function caught(hidden){
   if(P.dead||P.safe)return;P.dead=true;P.frozen=true;Y.grab=G.head.y;set('catch');emit('caught');Y.path=null;Y.cv?.stop();
   script(function*(){
@@ -153,7 +159,7 @@ export function tickYaga(dt){
   heartK=0;Y.t+=dt;const d=dd();
   if(!Y.on){Y.dist=99;Y.vis=false;if(Y.state==='away'&&Y.back>0&&!G.hold){Y.back-=dt;if(Y.back<=0)comeBack()}}
   else{
-    if(Y.state!=='catch'&&Y.state!=='scene'&&Y.state!=='stun')noteSee(dt);else Y.dist=Math.hypot(G.head.x-Y.pos.x,G.head.z-Y.pos.z,(P.pos.y-Y.pos.y)*1.5);
+    if(Y.state!=='catch'&&Y.state!=='scene'&&Y.state!=='stun'&&Y.state!=='trapped')noteSee(dt);else Y.dist=Math.hypot(G.head.x-Y.pos.x,G.head.z-Y.pos.z,(P.pos.y-Y.pos.y)*1.5);
     Y.room=roomAt(Y.pos.x,Y.pos.z,Y.pos.y+.1);
     if(['patrol','investigate','search','check'].includes(Y.state)&&Y.see>=1&&!P.hidden&&!P.safe)startChase();
     else if(['patrol','search'].includes(Y.state)&&Y.see>.45&&Y.vis){investigate(P.pos);if(Math.random()<.7)voice('where')}
@@ -162,6 +168,7 @@ export function tickYaga(dt){
       case'patrol':patrol(dt,d);break;case'chase':chase(dt,d);break;case'search':doSearch(dt,d);break;case'check':check(dt,d);break;
       case'investigate':heartK=.55;if(Y.wait>0){Y.wait-=dt;anim('Idle',.2);Y.yaw+=angDiff(Math.atan2(Y.last.x-Y.pos.x,Y.last.z-Y.pos.z),Y.yaw)*(1-Math.exp(-4*dt))}else if(Y.path)follow(d.walk*(Y.fast?2.0:1.45),dt);else{Y.wait=0;search()}break;
       case'stun':if(Y.t>Y.stunT-1.3&&Y.hard){act.FallingBack.paused=false;act.FallingBack.timeScale=-1.1}if(Y.t>Y.stunT){act.FallingBack.timeScale=1;Y.heat=.6;Y.last=(Y.last||V3()).copy(Y.pos);anim('Idle',.3);search();Y.wait=.6}break;
+      case'trapped':trapped(dt);break;
       case'scene':if(Y.path)follow(Y.sceneSpeed||d.walk,dt);else if(Y.sceneAnim!==false)anim(Y.sceneAnim||'Idle',.3);break;
     }
     if(Y.dist<11){const same=Math.abs(P.pos.y-Y.pos.y)<2;heartK=Math.max(heartK*(same?1:.6),same?clamp(1-Y.dist/9)*.7:clamp(1-Y.dist/9)*.25)}
@@ -191,5 +198,9 @@ export function pose(dt){
   bones.HeadJaw.rotateX(Math.max(Y.tj*.22,(Y.jaw||0)*.55));
   // Beim Fang schaut sie dem Spieler ins Gesicht, egal was die Animation macht
   if(Y.state==='catch'&&P.dead){g.updateMatrixWorld(true);bones.Head.parent.getWorldQuaternion(QA).invert();QB.setFromAxisAngle(UPV,Y.yaw).multiply(FACE);bones.Head.quaternion.copy(QA.multiply(QB));bones.Head.rotateZ(Math.sin(G.t*53)*.05);g.updateMatrixWorld(true);const hd=bones.HeadREye.getWorldPosition(v),h2=bones.LEye?bones.LEye.getWorldPosition(v2):hd;hd.add(h2).multiplyScalar(.5);g.position.x+=Y.pos.x-hd.x;g.position.y+=Y.grab-hd.y;g.position.z+=Y.pos.z-hd.z}
+  { // Augen folgen dem Spieler, auch wenn der Kopf es nicht tut
+    const near=Y.dist<9||Y.state==='catch',H=bones.Head;let ex=0,ey=0;if(near&&Y.state!=='stun'){v.copy(G.head);Y.g.worldToLocal(v);v2.setFromMatrixPosition(H.matrixWorld);Y.g.worldToLocal(v2);ex=clamp(angDiff(Math.atan2(v.x-v2.x,v.z-v2.z),hy*.95)*.5,-.35,.35);ey=clamp((v.y-v2.y)*.12,-.2,.2)}
+    EYE.x.value=damp(EYE.x.value,ex+(Math.random()<.02?rnd(-.12,.12):0),9,dt);EYE.y.value=damp(EYE.y.value,ey,9,dt);EYE.k.value=damp(EYE.k.value,Y.state==='chase'||Y.state==='catch'?1.9:Y.state==='stun'?.15:1,4,dt)}
+  G.yd=Y.on?Y.dist:99;for(const s of Y.eg||[]){const d=Math.min(12,G.yd);s.material.opacity=Y.state==='stun'?0:clamp((d-1.6)*.22,0,.95);s.scale.setScalar(s.userData.s*(1+d*.09))}
   g.userData.room=Y.room&&Y.state!=='catch'?Y.room:P.room||'corr0';g.updateMatrixWorld(true);
 }

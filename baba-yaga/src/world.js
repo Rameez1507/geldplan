@@ -4,6 +4,7 @@ import {A} from './assets.js';
 import {U,M,NR,roomId,dynMesh,boxMesh,glowSprite,glowTex,canvasTex,tickAmb,tickSkins,ambOf} from './gfx.js';
 import {N,roomAt,initNav,LV} from './nav.js';
 import {sfx} from './audio.js';
+import {plankDoor,dressRooms} from './rustic.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 export const W={rooms:{},doors:{},power:false,lamp:{},fire:{},flames:[],vis:new Set(),out:false};
 export function initWorld(scene){
@@ -12,7 +13,7 @@ export function initWorld(scene){
     const s=new T.Mesh(A.geo['s_'+r],M.shell);s.castShadow=s.receiveShadow=true;g.add(s);
     const pg=A.geo['p_'+r];if(pg){pg.setAttribute('aRoom',new T.InstancedBufferAttribute(new Float32Array([roomId(r)]),1));const p=new T.Mesh(pg,M.prop);p.castShadow=p.receiveShadow=true;g.add(p);g.userData.p=p}
     W.lamp[r]={has:L.lamps.some(l=>l[0]===r),on:true,v:0,q:rnd(9),bad:0,k:1};W.fire[r]={v:1,q:rnd(9),k:1}}
-  initNav();doors(L);lamps(L);fires(L);sky();glass(L);webs();details();
+  initNav();doors(L);lamps(L);fires(L);sky();glass(L);webs();details();dressRooms(W);
 }
 // --- Tueren
 class Door{
@@ -22,7 +23,7 @@ class Door{
     const w=(arch?1.3:.95)/2,h=.07;this.box=ax==='z'?[c-w,ln-h,c+w,ln+h]:[ln-h,c-w,ln+h,c+w];this.pos=V3(ax==='z'?c:ln,y+1.02,ax==='z'?ln:c);N.doors[k]=this;
     if(arch)return;
     this.g=new T.Group();this.g.position.set(ax==='z'?c-.475:ln,y,ax==='z'?ln:c+.475);this.g.rotation.y=ax==='z'?0:Math.PI/2;
-    this.m=dynMesh('door',a==='yard'?b:a);const bb=this.m.geometry.boundingBox;this.m.scale.set(.945/(bb.max.x-bb.min.x),2.05/(bb.max.y-bb.min.y),1);this.m.position.set(.475-(bb.max.x+bb.min.x)/2*this.m.scale.x,-bb.min.y,-(bb.max.z+bb.min.z)/2);
+    this.m=plankDoor(k.length*7+c*31+ln*17+y*5,a==='yard'?b:a,t==='front');
     this.p=new T.Group();this.p.add(this.m);this.g.add(this.p);W.root.add(this.g);
   }
   // Oeffnen vom Betrachter weg
@@ -98,33 +99,37 @@ function details(){
 }
 // --- Sichtbarkeit: durch offene Tueren schauen
 const HASWIN={};
-export function visRooms(eye){
+export function visRooms(eye,yaw=null){
   const L=A.level,r0=roomAt(eye.x,eye.z,eye.y-1),S=new Set([r0]);if(!Object.keys(HASWIN).length)for(const w of L.windows)HASWIN[w[0]]=1;
   const go=(r,depth,lo,hi)=>{for(const k in L.doors){const d=L.doors[k];if(d[0]!==r&&d[1]!==r)continue;const D=W.doors[k];if(D.open<.02)continue;const o=d[0]===r?d[1]:d[0];
-      if(r!=='stair'&&o!=='stair'&&r!=='yard'){ // Oeffnungswinkel verengen
+      if(r==='stair'&&r0!=='stair'&&Math.abs(D.pos.y-eye.y)>2&&Math.hypot(eye.x-12,eye.z-7.6)>3.6)continue; // andere Stockwerke nur nahe der Treppe
+      if(r!=='stair'&&(o!=='stair'||r0!=='stair')&&r!=='yard'){ // Oeffnungswinkel verengen
         const w=D.arch?.7:.55,a=d[2]==='z'?[d[4]-w,d[3]]:[d[3],d[4]-w],b=d[2]==='z'?[d[4]+w,d[3]]:[d[3],d[4]+w],A1=Math.atan2(a[1]-eye.z,a[0]-eye.x),A2=Math.atan2(b[1]-eye.z,b[0]-eye.x);
         if(Math.hypot(D.pos.x-eye.x,D.pos.z-eye.z)<1){S.add(o);if(depth<4)go(o,depth+1,null,0);continue}
         let l=A1,h=A2,df=h-l;df=Math.atan2(Math.sin(df),Math.cos(df));if(df<0){l=A2;df=-df}h=l+df;
-        if(lo!==null){const s=Math.atan2(Math.sin(l-lo),Math.cos(l-lo)),l2=Math.max(0,s),h2=Math.min(hi-lo,s+df);if(h2<=l2)continue;l=lo+l2;h=lo+h2}
+        if(lo!==null){const s=Math.atan2(Math.sin(l-lo),Math.cos(l-lo)),l2=Math.max(0,s),h2=Math.min(hi-lo,s+df);if(h2-l2<.012)continue;l=lo+l2;h=lo+h2}
         S.add(o);if(depth<5)go(o,depth+1,l,h)}
-      else if(!S.has(o)||depth<1){S.add(o);if(depth<3)go(o,depth+1,null,0)}}};
-  go(r0,0,null,0);
+      else if(!S.has(o)||depth<1){S.add(o);if(depth<3&&(r!=='stair'||Math.abs(D.pos.y-eye.y)<2.2))go(o,depth+1,null,0)}}};
+  if(yaw===null)go(r0,0,null,0);else{const m=Math.atan2(-Math.cos(yaw),-Math.sin(yaw));go(r0,0,m-1.35,m+1.35)}
   W.here=r0;W.out=r0==='yard';
   return S;
 }
-let vt=0;
+let vt=0,vy=0;
 export function tickWorld(dt,eye){
   U.uT.value=G.t%1000;
-  for(const d of W.doorList)d.tick(dt);
+  U.uBri.value=1/(1.28*2**((G.set.bright-5)*.13));{const b=(G.set.bright-5)*.33;const lit=W.power&&W.lamp[W.here]?.v>.3||W.out;W.eye=damp(W.eye??1,lit?1:1.75,lit?2:.35,dt);const k=2**b*W.eye;U.uBase.value.setRGB(.13*k,.142*k,.17*k)}
+  for(const d of W.doorList){d.tick(dt);d.m.userData.room=W.here===d.a||W.here===d.b?(W.here==='yard'?'yard':W.here):d.a==='yard'?d.b:d.a}
   for(const r in W.lamp){const l=W.lamp[r],v=U.uRL.value[roomId(r)];let t=W.power&&l.on&&l.has?l.k:0;
     if(l.bad>0){l.bad-=dt;l.q-=dt;if(l.q<0){l.q=rnd(.03,.16);l.n=Math.random()<.5*(l.k2||1)?rnd(.0,.25):rnd(.6,1.15);if(l.n<.2&&W.vis.has(r)&&Math.random()<.4){const p=A.level.lamps.find(x=>x[0]===r);if(p)sfx('zap',V3(p[1],p[2],p[3]),{v:.25,r:rnd(.8,1.3)})}}t*=l.n??1}
     else if(t>0)t*=.93+.05*Math.sin(G.t*37+l.q)+.03*Math.sin(G.t*13.7+l.q*3)-(Math.sin(G.t*.9+l.q*5)>.985?.35:0);
     l.v=t;v.x=t;const f=W.fire[r];v.y=f.k*(.82+.12*Math.sin(G.t*8.1+f.q)+.09*Math.sin(G.t*13.3+f.q*2)+.06*Math.sin(G.t*23+f.q*5))}
   for(const g of glows){const v=W.lamp[g.r].v;g.b.material.opacity=v*.85;g.h.material.color.setRGB(v,v*.75,v*.45)}
-  if((vt-=dt)<0){vt=.08;W.vis=W.showAll?new Set(A.level.roomIndex):visRooms(eye);const s=W.vis;const wn=[...s].some(r=>HASWIN[r]);W.seeYard=s.has('yard')||wn;
+  if((vt-=dt)<0||Math.abs(Math.atan2(Math.sin(G.headYaw-vy),Math.cos(G.headYaw-vy)))>.25){vt=.08;vy=G.headYaw;W.vis=W.showAll?new Set(A.level.roomIndex):visRooms(eye,vy);const s=W.vis;const wn=[...s].some(r=>HASWIN[r]);W.seeYard=s.has('yard')||wn;
     for(const r in W.rooms){const g=W.rooms[r];g.visible=s.has(r)||(r==='yard'&&W.seeYard);if(r==='yard'&&g.userData.p)g.userData.p.visible=s.has('yard')||wn}
     W.glassOut.visible=W.out;W.glassIn.visible=!W.out;W.shafts.visible=!W.out;W.sky.visible=W.seeYard;
-    for(const d of W.doorList)d.g.visible=s.has(d.a)||s.has(d.b);
+    // Schatten nur aus der Naehe
+    for(const r in A.level.rooms){const q=A.level.rooms[r],g=W.rooms[r];if(!g.visible)continue;const D=Math.hypot(Math.max(q[0]-eye.x,0,eye.x-q[2]),Math.max(q[1]-eye.z,0,eye.z-q[3])),c=D<3.2;if(g.userData.cs!==c){g.userData.cs=c;g.children[0].castShadow=c;if(g.userData.p)g.userData.p.castShadow=c}}
+    for(const d of W.doorList){d.g.visible=s.has(d.a)||s.has(d.b);d.m.castShadow=d.pos.distanceTo(eye)<5}
     W.gateL.visible=W.gateR.visible=W.gatePosts.visible=W.seeYard}
   tickFlames();tickAmb();tickSkins();
 }

@@ -5,6 +5,7 @@ import {clone as cloneSkin} from 'three/addons/utils/SkeletonUtils.js';
 import {U,M,point,ambOf,dynMesh,skinned,canvasTex,patch} from './gfx.js';
 import {N,collide,floorY,roomAt,los,lvOf} from './nav.js';
 import {W} from './world.js';
+import {grab,toss,dragDoor,lamp} from './grab.js';
 import {sfx,layer,heart,setEnv} from './audio.js';
 import {UI,label,message,pointer,fade,closeNote,UIP} from './ui.js';
 export const P={pos:V3(2.4,3,3.3),vy:0,yaw:0,pitch:0,crouch:false,ch:1.62,stam:1,sprint:false,speed:0,noise:0,hidden:null,items:{},tools:['doll'],tool:'doll',bat:0,light:false,frozen:false,hands:{},stepD:0,shake:0,lightLv:0,lastHide:null,pages:0};
@@ -25,8 +26,8 @@ export function initPlayer(renderer,scene,camera){
     const h=P.hands[s]={s,g:new T.Group(),grip:.25,cur:.25,ray:{o:V3(),d:V3(),press:false,len:2},prev:V3(),vel:0};rig.add(h.g);buildHand(h,src,s);
     const l=new T.Mesh(new T.BoxGeometry(.0022,.0022,1).translate(0,0,-.5),new T.MeshBasicMaterial({color:0xb0803c,transparent:true,opacity:.45,depthTest:false}));l.renderOrder=60;l.visible=false;h.g.add(l);h.beam=l}
   // Taschenlampe
-  const sp=P.spot=new T.SpotLight(0xffe2b8,0,18,.54,.5,1.25);sp.castShadow=true;sp.shadow.mapSize.set(768,768);sp.shadow.camera.near=.12;sp.shadow.camera.far=15;sp.shadow.bias=-.0012;sp.shadow.normalBias=.025;sp.shadow.radius=2.5;
-  sp.map=canvasTex(256,256,(x)=>{x.fillStyle='#000';x.fillRect(0,0,256,256);const g=x.createRadialGradient(128,128,0,128,128,128);for(const[p,c]of[[0,255],[.18,235],[.24,170],[.3,205],[.36,140],[.5,120],[.62,95],[.7,62],[.84,48],[.93,20],[1,0]])g.addColorStop(p,`rgb(${c},${c*.985|0},${c*.94|0})`);x.fillStyle=g;x.fillRect(0,0,256,256);x.globalAlpha=.13;x.fillStyle='#000';for(let i=0;i<40;i++){x.beginPath();x.arc(Math.random()*256,Math.random()*256,Math.random()*7,0,7);x.fill()}});
+  const sp=P.spot=new T.SpotLight(0xffe9cc,0,30,.74,.55,1.05);sp.castShadow=true;sp.shadow.mapSize.set(768,768);sp.shadow.camera.near=.12;sp.shadow.camera.far=20;sp.shadow.bias=-.0012;sp.shadow.normalBias=.025;sp.shadow.radius=2.5;
+  sp.map=canvasTex(256,256,(x)=>{x.fillStyle='#000';x.fillRect(0,0,256,256);const g=x.createRadialGradient(128,128,0,128,128,128);for(const[p,c]of[[0,225],[.2,218],[.27,190],[.33,205],[.42,180],[.58,158],[.72,132],[.84,96],[.94,40],[1,0]])g.addColorStop(p,`rgb(${c},${c*.985|0},${c*.94|0})`);x.fillStyle=g;x.fillRect(0,0,256,256);x.globalAlpha=.13;x.fillStyle='#000';for(let i=0;i<40;i++){x.beginPath();x.arc(Math.random()*256,Math.random()*256,Math.random()*7,0,7);x.fill()}});
   scene.add(sp,sp.target);
   P.fl=new T.Group();{const m=dynMesh('flashlight','bed'),c=m.geometry.boundingBox.getCenter(V3());m.castShadow=false;m.rotation.y=Math.PI;m.position.set(c.x,-c.y+.012,c.z-.012);P.fl.add(m);P.flm=m}
   dust(scene);keysInit();
@@ -144,7 +145,7 @@ export function tickPlayer(dt){
   for(const s in P.hands){const h=P.hands[s];h.m.userData.room=P.room;h.sl.userData.room=P.room}P.flm.userData.room=P.room;
   P.physCrouch=G.vr&&!G.set.seated&&!P.crouch&&G.head.y-P.pos.y<1.15;P.low=P.crouch||P.physCrouch;
   // Helligkeit am Spieler: wichtig fuer ihre Augen
-  const c=ambOf(P.room,cc);P.lightLv=damp(P.lightLv,clamp((c.r+c.g+c.b)*2.2)+(P.lightOn?.55:0)+(P.skullOn?.4:0),6,dt);
+  const c=ambOf(P.room,cc);P.lightLv=damp(P.lightLv,clamp((c.r+c.g+c.b)*2.2+.06)+(P.lightOn?.55:0)+(P.skullOn?.4:0)+(P.lamp?.3:0),6,dt);
 }
 const cc=new T.Color();
 function pcInput(){inp.mx=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0);inp.my=(keys.KeyS||keys.ArrowDown?1:0)-(keys.KeyW||keys.ArrowUp?1:0);P.sprint=!!(keys.ShiftLeft||keys.ShiftRight)}
@@ -192,11 +193,12 @@ function hands(dt){
       v.applyQuaternion(h.lq);h.g.position.copy(cam.position).add(v);h.g.quaternion.copy(h.lq);if(h===R&&P.sw>.01)h.g.quaternion.multiply(q.setFromEuler(e.set(-1.2*P.sw,.5*P.sw,0)));h.on=true}
     if(P.swing>0)P.swing=Math.max(0,P.swing-dt*3.2);
   }
-  for(const s in P.hands){const h=P.hands[s];h.g.visible=!!h.on&&!P.hideHands&&!slat?.visible;const tool=h===R&&P.tool&&P.tool!=='none'||h===L&&P.has?.('flashlight');h.grip=tool?.92:h.grab?.9:.22;poseHand(h,dt);
+  for(const s in P.hands){const h=P.hands[s];h.g.visible=!!h.on&&!P.hideHands&&!slat?.visible;const tool=h===R&&P.tool&&P.tool!=='none'||h===L&&P.has?.('flashlight');h.grip=h.hold?(h.hold.tp.y<0?.95:clamp(.95-h.hold.r*3.2,.42,.92)):h.drag?.75:tool?.92:h.grab?.9:.22;poseHand(h,dt);
     h.g.updateMatrixWorld(true);h.ray.o.setFromMatrixPosition(h.g.matrixWorld);h.ray.d.set(0,0,-1).transformDirection(h.g.matrixWorld);
     if(!G.vr&&h===R){h.ray.o.copy(G.head);h.ray.d.set(0,0,-1).applyQuaternion(G.headQ);if(uiOpen()&&P.mouse&&!document.pointerLockElement){h.ray.d.set(P.mouse.x,P.mouse.y,.5).unproject(cam).sub(G.head).normalize()}}}
-  for(const k in TOOLM){const m=TOOLM[k];const on=k===P.tool;if(m.parent!==R.g)R.g.add(m);m.visible=on;m.userData.room=P.room}
-  if(P.fl.parent!==L.g)L.g.add(P.fl);P.fl.visible=!!P.has?.('flashlight');
+  for(const k in TOOLM){const m=TOOLM[k];const on=k===(P.show?.k||P.tool)&&!R.hold;if(m.parent!==R.g)R.g.add(m);m.visible=on;m.userData.room=P.room;if(P.show?.k===k){const t=1-P.show.t/P.show.d;m.rotation.z=-Math.sin(Math.min(1,t*1.6)*Math.PI/2)*1.4;m.position.z=-.06*Math.sin(t*Math.PI)}else if(m.rotation.z||m.position.z){m.rotation.z=0;m.position.z=0}}
+  if(P.show&&(P.show.t-=dt)<=0)P.show=null;
+  if(P.fl.parent!==L.g)L.g.add(P.fl);P.fl.visible=!!P.has?.('flashlight')&&!L.hold;
 }
 // --- Taschenlampe
 let hit=V3(),ht=0,fk=1;
@@ -205,10 +207,10 @@ function flash(dt){
   const on=has('flashlight')&&P.light&&P.bat>0&&!(P.hidden&&P.hidden.off)&&!P.dead;
   if(on){P.bat=Math.max(0,P.bat-dt/(G.diff===2?200:G.diff?270:360));if(P.bat===0){P.light=false;sfx('click',G.head.clone(),{v:.6});message(has('battery')?'Die Lampe ist leer. Batterien einlegen: '+(G.vr?'X halten oder erneut drücken':'R'):'Die Batterien sind leer.')}}
   P.lightOn=on;let k=on?1:0;if(on&&P.bat<.16)k*=Math.random()<.06?.15:.55+.45*P.bat/.16;if(P.jam>0){P.jam-=dt;k*=Math.random()<.4?.05:.7}
-  fk=damp(fk,k,on?40:25,dt);const s=P.spot,L=offHand().g;s.visible=true;s.intensity=fk<.01?0:60*fk*(P.bat<.3?.55+P.bat*1.5:1);s.castShadow=fk>.02&&G.set.quality>0;
-  v.set(0,0,-.07).applyMatrix4(L.matrixWorld);v2.set(0,0,-1).transformDirection(L.matrixWorld);s.position.copy(v);s.target.position.copy(v).add(v2);s.target.updateMatrixWorld();
+  fk=damp(fk,k,on?40:25,dt);const s=P.spot,L=offHand().g;s.visible=true;const near=clamp(.1+Math.min(hit.distanceTo(s.position),(G.yd||99)*1.1)*.13,.16,1);s.intensity=fk<.01?0:78*near*fk*(P.bat<.3?.65+P.bat*1.17:1);s.castShadow=fk>.02&&G.set.quality>0;
+  v.set(0,0,-.07).applyMatrix4(L.matrixWorld);v2.set(0,0,-1).transformDirection(L.matrixWorld);if(offHand().hold){v2.set(0,-.08,-1).applyQuaternion(G.headQ).normalize();v.copy(G.head).addScaledVector(v2,.12);v.y-=.2}s.position.copy(v);s.target.position.copy(v).add(v2);s.target.updateMatrixWorld();
   if((ht-=dt)<0){ht=.05;hit.copy(v).addScaledVector(v2,cast(v,v2,9))}
-  const d=hit.distanceTo(v);bc.setRGB(1,.86,.66);point(0,v3.copy(hit).addScaledVector(v2,-.25),4.6,bc,s.intensity*.0042/(1+d*.1));
+  const d=hit.distanceTo(v);bc.setRGB(1,.86,.66);point(0,v3.copy(hit).addScaledVector(v2,-.25),7,bc,s.intensity*.0052/(1+d*.06));
   dm.uniforms.c.value.copy(G.head);dm.uniforms.lp.value.copy(v);dm.uniforms.ld.value.copy(v2);dm.uniforms.k.value=fk*.5;P.dust.visible=fk>.02;
 }
 const bc=new T.Color();
@@ -224,14 +226,16 @@ function aim(dt){
   const busy=uiOpen()||G.paused||P.frozen||P.busy||G.reading;let best=null,bs=1e9,bh=R;
   if(!busy){
     if(P.hidden){best=HID;bh=R}
-    else for(const o of INT){if(o.on&&!o.on())continue;const p=o.pos;const dh=p.distanceTo(G.head);if(dh>(o.far||2.1))continue;
-      for(const h of G.vr?[R,L]:[R]){if(!h.on)continue;v.copy(p).sub(h.ray.o);const t=v.dot(h.ray.d);const pd=Math.sqrt(Math.max(0,v.lengthSq()-t*t));let s=1e9;if(t>0&&t<(o.far||2.1)&&pd<o.r*(1+.12*t))s=pd/o.r+t*.25;if(G.vr&&v.length()<Math.max(.2,o.r))s=Math.min(s,v.length());if(s<bs&&(o.wall||seen(o))){bs=s;best=o;bh=h}}}
+    else for(const o of INT){if(o.on&&!o.on())continue;if(o.loose&&R.hold&&(!G.vr||L.hold))continue;const p=o.pos;const dh=p.distanceTo(G.head);if(dh>(o.far||2.1))continue;
+      for(const h of G.vr?[R,L]:[R]){if(!h.on||o.loose&&h.hold||G.vr&&h.drag)continue;v.copy(p).sub(h.ray.o);const t=v.dot(h.ray.d);const pd=Math.sqrt(Math.max(0,v.lengthSq()-t*t));let s=1e9;if(t>0&&t<(o.far||2.1)&&pd<o.r*(1+.12*t))s=pd/o.r+t*.25;if(G.vr&&v.length()<Math.max(.2,o.r))s=Math.min(s,v.length());if(o.loose&&s<1e8)s+=.3;if(s<bs&&(o.wall||seen(o))){bs=s;best=o;bh=h}}}
   }
   P.target=best;
   if(best){const l=best===HID?null:best.label();if(best!==HID)label(l,best.pos);else label(null);
-    const pr=G.vr?(best===HID?(press.r||press.l):bh.press):press.r;if(pr){rumble(bh.s,.35,35);best.use(bh);R.press=false;L.press=false;inp.use=false;inp.tool=false}}
+    const pr=G.vr?(best===HID?(press.r||press.l):bh.press):press.r;if(pr){rumble(bh.s,.35,35);if(G.vr&&best.door&&!best.door.locked&&!bh.trig&&bh.ray.o.distanceTo(best.pos)<.5)dragDoor(best.door,bh);else best.use(bh);R.press=false;L.press=false;inp.use=false;inp.tool=false}}
   else label(null);
-  if(!busy&&G.vr&&R.press&&R.trig&&!P.hidden)inp.tool=true;
+  // Etwas in der Hand: Abzug schaltet die Laterne, am Bildschirm wirft die linke Maustaste
+  if(!busy&&!P.hidden){for(const h of[R,L])if(G.vr&&h.hold?.lamp&&h.press&&h.trig&&h.hold.t>.4)lamp(h.hold,!h.hold.on);if(!G.vr&&R.hold){if(inp.tool){toss(R);inp.tool=false}else if(inp.use&&R.hold.t>.2)toss(R,true)}}
+  if(!busy&&G.vr&&R.press&&R.trig&&!P.hidden&&!R.hold)inp.tool=true;
   if(G.reading&&(press.r||(G.vr&&press.l))&&!(ui&&ui.done))closeNote();
   R.press=L.press=false;inp.use=false;inp.click=false;
 }

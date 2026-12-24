@@ -2,7 +2,9 @@
 import {T,G,V3,rnd,pick,clamp,script,after,on,emit,damp,running} from './core.js';
 import {A} from './assets.js';
 import {clone as cloneSkin} from 'three/addons/utils/SkeletonUtils.js';
-import {skinned,point,canvasTex,U,patch} from './gfx.js';
+import {skinned,point,canvasTex,U,patch,glowSprite} from './gfx.js';
+import {polter} from './grab.js';
+import {goreMat,eyeGlow} from './gore.js';
 import {N,roomAt,floorY,los,cell,roomPoint} from './nav.js';
 import {W,flick} from './world.js';
 import {P,rumble,offHand} from './player.js';
@@ -15,7 +17,7 @@ let ghost,gm,gb={};
 const RED=new T.Color(1,.3,.15),COLD=new T.Color(.5,.7,1);
 export function initScares(scene){
   // Erscheinung: zweite Figur, die nur steht und verschwindet
-  ghost=new T.Group();const c=cloneSkin(A.glb.yaga.scene);ghost.add(c);scene.add(ghost);ghost.visible=false;skinned(ghost,'yaga',{bright:1.2,shadow:false});gm=new T.AnimationMixer(c);gm.clipAction(A.glb.yaga.animations.find(a=>a.name==='Idle')).play();c.traverse(o=>{if(o.isBone)gb[o.name.replace('Base_Human','').replace(/_\d+$/,'')]=o});
+  ghost=new T.Group();const c=cloneSkin(A.glb.yaga.scene);ghost.add(c);scene.add(ghost);ghost.visible=false;skinned(ghost,'yaga',{bright:1.2,shadow:false});goreMat(ghost);gm=new T.AnimationMixer(c);gm.clipAction(A.glb.yaga.animations.find(a=>a.name==='Idle')).play();c.traverse(o=>{if(o.isBone)gb[o.name.replace('Base_Human','').replace(/_\d+$/,'')]=o});eyeGlow(ghost,{bones:gb});
   on('nearmiss',()=>{after(1,()=>sfx('breath_p',null,{v:.4}))});on('behind',()=>ghostBehind());
   critters(scene);
 }
@@ -43,6 +45,10 @@ const LIST={
   window:[7,()=>far()&&winOf(),()=>{const w=winOf();if(!w)return false;const o=w[1]==='z'?(w[2]<1?-1:1):(w[2]<1?-1:1),x=w[1]==='z'?w[3]+.17:w[2]+o*.3,z=w[1]==='z'?w[2]+o*.3:w[3]+.17;showG(x,w[4]+.42-1.5,z);ghost.userData.room='yard';script(function*(){let t=0,seen=0;while(t<14){t+=G.dt;const p=V3(x,0,z);if(dotTo(p)>.86){if(!seen){sfx('sting2',null,{v:.75});sfx('knock',V3(x,w[4]+.5,z),{v:1,r:1.4});P.shake=.6;rumble('both',.9,200)}seen+=G.dt}ghost.rotation.y=Math.atan2(G.head.x-x,G.head.z-z);point(2,V3(x,w[4]+.7,z).addScaledVector(V3(G.head.x-x,0,G.head.z-z).normalize(),.42),1.8,COLD,.6);if(seen>1.1)break;yield 0}point(2,null,1,COLD,0);hideG()},'scare')}],
   hall:[7,()=>far(),()=>{const f=fwd();for(let d=9;d>4;d-=.5){const p=V3(G.head.x+f.x*d,P.pos.y,G.head.z+f.z*d);const c=roomAt(p.x,p.z,p.y+.2);if(c==='yard'&&P.room!=='yard')continue;const q=V3(p.x,p.y+1.6,p.z);if(Math.abs(floorY(p.x,p.z,p.y)-p.y)<.2&&los(G.head,q)){showG(p.x,p.y,p.z);flick(c,2,1.5);script(function*(){let t=0;sfx('swell',null,{v:.5});while(t<2.4){t+=G.dt;const D=Math.hypot(P.pos.x-p.x,P.pos.z-p.z);if(D<3.2)break;point(2,V3(p.x,p.y+1.7,p.z).addScaledVector(f,-.7),2.4,COLD,.07);yield 0}P.jam=.5;yield .25;point(2,null,1,COLD,0);hideG();sfx('sting0',null,{v:.5})},'scare');return}}return false}],
   behind:[3,()=>far()&&P.speed<.2,()=>ghostBehind()],
+  polter:[7,()=>far(),()=>polter()],
+  slam:[4,()=>far(),()=>{const c=W.doorList.filter(d=>!d.locked&&d.k!=='front'&&Math.abs(d.y-P.pos.y)<1&&d.a!=='yard'&&d.b!=='yard'&&d.pos.distanceTo(G.head)<12&&d.pos.distanceTo(G.head)>1.3);if(c.length<2)return false;c.sort((a,b)=>b.pos.distanceTo(G.head)-a.pos.distanceTo(G.head));script(function*(){for(const d of c.slice(-4)){d.set(d.to?0:1,P.pos,3.2);sfx('thump2',d.pos,{v:1,ref:3});P.shake=.25;rumble('both',.4,70);yield .55}flick(P.room,1.5,1.4)},'scare')}],
+  eyes:[6,()=>far()&&!P.lightOn,()=>{const f=fwd();for(let d=7;d>2.8;d-=.4){const p=V3(G.head.x+f.x*d+rnd(-.6,.6),P.pos.y+rnd(1.2,1.7),G.head.z+f.z*d+rnd(-.6,.6));if(roomAt(p.x,p.z,P.pos.y+.2)==='yard'&&P.room!=='yard'||!los(G.head,p))continue;const s=V3(-f.z,0,f.x),E=[-1,1].map(k=>{const g=glowSprite(0xff2408,.075,0);g.position.copy(p).addScaledVector(s,k*.036);W.root.add(g);return g});script(function*(){let t=0;while(t<6&&!P.lightOn&&Math.hypot(P.pos.x-p.x,P.pos.z-p.z)>1.9){t+=G.dt;const b=(t%2.6)>2.45?0:1;E.forEach(e=>e.material.opacity=Math.min(1,t)*.95*b);yield 0}sfx('breath_y',p,{v:.9,ref:2});for(let k=1;k>0;k-=G.dt*5){E.forEach(e=>e.material.opacity=k);yield 0}E.forEach(e=>e.removeFromParent())},'scare');return}return false}],
+  ceil:[4,()=>far()&&P.room!=='yard'&&P.room!=='stair'&&P.room!=='attic',()=>{const f=fwd(),R=A.level.rooms[P.room];for(let d=3.4;d>1.9;d-=.3){const p=V3(G.head.x+f.x*d,0,G.head.z+f.z*d);if(p.x<R[0]+.5||p.x>R[2]-.5||p.z<R[1]+.5||p.z>R[3]-.5)continue;const top=R[4]+R[5];sfx('scuttle',V3(p.x,top,p.z),{v:1,ref:2});after(1.1,()=>{showG(p.x,top+.75,p.z);ghost.rotation.set(0,ghost.rotation.y,Math.PI);sfx('sting2',null,{v:.9});sfx('scream3',V3(p.x,top-.7,p.z),{v:.9});P.shake=.9;rumble('both',1,280);flick(P.room,1.3,1.6);script(function*(){let t=0;while(t<.85){t+=G.dt;ghost.position.y=top+.75-Math.min(.35,t*1.6);point(2,V3(p.x,top-.6,p.z).addScaledVector(f,-.6),2.6,RED,.35);yield 0}point(2,null,1,RED,0);ghost.rotation.set(0,0,0);hideG()},'scare')});return}return false}],
   spider:[3,()=>P.has('flashlight')&&P.lightOn,()=>{dropSpider()}],
   sing:[3,()=>far(),()=>say('y_sing',roomC(pick(['yaga','spin','bed'])),{v:1,ref:3,maxd:14})],
 };

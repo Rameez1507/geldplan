@@ -2,7 +2,7 @@
 import * as T from 'three';
 export {T};
 export const G={t:0,dt:0,paused:true,vr:false,mode:'menu',chapter:0,night:1,flags:{},diff:1,
-  set:{quality:1,turn:0,move:1,sub:true,mic:false,left:false,seated:false,vol:1,diff:1,comfort:true,rumble:true,grain:1}};
+  set:{quality:1,turn:0,move:1,sub:true,mic:false,left:false,seated:false,vol:1,diff:1,comfort:true,rumble:true,grain:1,bright:5}};
 export const V3=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
 export const clamp=(x,a=0,b=1)=>x<a?a:x>b?b:x, lerp=(a,b,t)=>a+(b-a)*t, smooth=(a,b,x)=>{x=clamp((x-a)/(b-a));return x*x*(3-2*x)};
 export const damp=(a,b,k,dt)=>lerp(a,b,1-Math.exp(-k*dt));

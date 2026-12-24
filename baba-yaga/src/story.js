@@ -8,6 +8,8 @@ import {P,TOOLM,interact,removeInteract,warp,has,rumble,mainHand,offHand,hide,un
 import {Y,spawn,away,goTo,stun,voice,comeBack,investigate} from './yaga.js';
 import {sfx} from './audio.js';
 import {UI,Panel,F1,say,message,subtitle,fade,showNote,paper,place,parch,wrap} from './ui.js';
+import {resetLoose,LO,dropLoose,tickGrab,tickGlint} from './grab.js';
+import {setupMissions,tickMissions,sideTasks,sideHint} from './missions.js';
 import {ITEM,NOTES,PAGES,DEATH,NUMRU} from './text.js';
 export const Q={items:[],code:[],digits:[],seed:0,notes:[],eff:{}};
 const LET='БЖДЛФЯЮЩ',ROM=['I','II','III','IV'];
@@ -44,10 +46,10 @@ export function put(k,at,o={}){
 function dropItem(it){it.m.removeFromParent();if(it.m.isMesh)dropDyn(it.m);removeInteract(it.i);Q.items.splice(Q.items.indexOf(it),1)}
 export const TOOLS=['doll','crowbar','bottle','shotgun','skull','bread','ham','comb','towel'];
 export function give(k,n=1,quiet){
-  P.items[k]=(P.items[k]||0)+n;if(TOOLS.includes(k)&&!P.tools.includes(k)){P.tools.push(k);if(!quiet&&k!=='bread'&&k!=='ham')P.tool=k}
+  P.items[k]=(P.items[k]||0)+n;if(TOOLS.includes(k)&&!P.tools.includes(k)){P.tools.push(k);if(!quiet)P.tool=k}else if(!quiet&&TOOLM[k]&&k!=='battery'&&k!=='shell')P.tool=k;
   if(!quiet&&ITEM[k]){message(ITEM[k][0]+(k==='battery'||k==='bottle'||k==='shell'?` (${P.items[k]})`:'')+'\n'+ITEM[k][1],3.6)}
 }
-export function takeAway(k,n=1){P.items[k]=Math.max(0,(P.items[k]||0)-n);if(!P.items[k]&&TOOLS.includes(k)){P.tools=P.tools.filter(t=>t!==k);if(P.tool===k)P.tool=P.tools[0]||'none'}}
+export function takeAway(k,n=1){if(TOOLM[k]&&!['bottle','bread','shell','comb','towel'].includes(k))P.show={k,t:1.1,d:1.1};P.items[k]=Math.max(0,(P.items[k]||0)-n);if(!P.items[k]&&TOOLS.includes(k)){P.tools=P.tools.filter(t=>t!==k);if(P.tool===k)P.tool=P.tools[0]||'none'}else if(!P.items[k]&&P.tool===k)P.tool=P.tools[0]||'none'}
 function take(it){
   const k=it.k;
   if(k==='note'||k==='book'){const n=NOTES[it.o.note];if(!Q.notes.includes(it.o.note))Q.notes.push(it.o.note);showNote(n[0],n[1],{cb:it.o.cb});emit('read',it.o.note);return}
@@ -87,8 +89,8 @@ export function setup(seed){
   ['bath_tub','kids_floor','gorn_rock','c3_bed','attic_floor','yard_dog','yard_stump'].forEach((s,i)=>put('page',s,{id:'page'+i}));
   // Kreidezeichen
   const c=Q.code.map(i=>LET[i]);decal([c[0],ROM[0]],4.885,1.75,3.75,-Math.PI/2,'kitchen');decal([c[1],ROM[1]],10.115,4.55,3.0,Math.PI/2,'kids');decal([c[2],ROM[2]],3.85,-1.45,4.885,Math.PI,'cell1');decal([c[3],ROM[3]],9.885,7.3,3.1,-Math.PI/2,'attic');
-  decal(['✞'],7.5,-1.1,.115,0,'cell2',.7,'#5a0d08');decal(['НЕ СПИ'],2.5,4.75,4.885,Math.PI,'bed',.9,'#4a0a07','bold 56px serif');decal(['ОНА СЛЫШИТ'],3.9,1.75,6.685,Math.PI,'corr0',1,'#5a5048','bold 38px serif');decal(['БЕГИ'],13.885,-1.3,5.9,-Math.PI/2,'corrC',.8,'#4a0a07','bold 78px serif');
-  doorsSetup();shelf();fusebox();radio();safe();altar();front();yard();animals();phone();
+  decal(['✞'],7.5,-1.1,.115,0,'cell2',.7,'#5a0d08');decal(['НЕ СПИ'],1.0,4.7,4.885,Math.PI,'bed',.9,'#4a0a07','bold 56px serif');decal(['ОНА СЛЫШИТ'],3.9,1.75,6.685,Math.PI,'corr0',1,'#5a5048','bold 38px serif');decal(['БЕГИ'],13.885,-1.3,5.9,-Math.PI/2,'corrC',.8,'#4a0a07','bold 78px serif');
+  resetLoose();doorsSetup();shelf();fusebox();radio();safe();altar();front();yard();animals();phone();setupMissions(seed);
   // Verstecke
   for(const id in A.level.hides){const h=A.level.hides[id],t=h[7];act([h[1]+(t==='schrank'||t==='sarg'?-Math.sin(h[4]*Math.PI/180)*.32:0),t==='bett'?h[2]+.25:h[2]-.2,h[3]+(t==='schrank'||t==='sarg'?-Math.cos(h[4]*Math.PI/180)*.32:0)],t==='bett'?'Unter das Bett kriechen':t==='schrank'?'In den Schrank':t==='sarg'?'In den Sarg':t==='heu'?'Ins Heu':'Hinter das Fass ducken',()=>hide(id),{r:.42,room:h[0],hideId:id})}
 }
@@ -102,8 +104,8 @@ function doorsSetup(){
   for(const d of W.doorList){d.open=d.to=0;d.ang=0;d.locked=LOCK[d.k]||null;d.byHer=false;
     if(d.k==='front')continue;
     if(LOCK[d.k])Q.eff['o_'+d.k]=()=>{d.locked=null};
-    const i=act([d.pos.x,d.pos.y,d.pos.z],()=>d.locked?(d.locked==='bann'?'Verschlossen':has(d.locked)?'Aufschließen':'Abgeschlossen'):d.to?'Tür schließen':P.low?'Tür leise öffnen':'Tür öffnen',()=>{
-      if(d.locked){if(has(d.locked)){const k=d.locked;takeAway(k);sfx('keys',d.pos,{v:.8});flag('o_'+d.k);noise(d.pos,3,'tuer');after(.5,()=>d.set(1,P.pos))}else{sfx('knock',d.pos,{v:.35,r:1.5});noise(d.pos,3,'tuer');message(d.locked==='bann'?'Von außen verriegelt.':d.k==='d_attic'?'Abgeschlossen. Ein kleines Schloss.':d.k==='d_cell'?'Abgeschlossen. Es riecht nach Erde.':'Abgeschlossen.',2.4)}return}
+    const i=act([d.pos.x,d.pos.y,d.pos.z],()=>d.locked?(d.locked==='bann'||d.locked==='riegel'?'Verschlossen':has(d.locked)?'Aufschließen':'Abgeschlossen'):d.to?'Tür schließen':P.low?'Tür leise öffnen':'Tür öffnen',()=>{
+      if(d.locked){if(has(d.locked)){const k=d.locked;takeAway(k);sfx('keys',d.pos,{v:.8});flag('o_'+d.k);noise(d.pos,3,'tuer');after(.5,()=>d.set(1,P.pos))}else{sfx('knock',d.pos,{v:.35,r:1.5});noise(d.pos,3,'tuer');message(d.locked==='riegel'?'Sie wirft sich von innen dagegen!':d.locked==='bann'?'Von außen verriegelt.':d.k==='d_attic'?'Abgeschlossen. Ein kleines Schloss.':d.k==='d_cell'?'Abgeschlossen. Es riecht nach Erde.':'Abgeschlossen.',2.4)}return}
       const q=P.low;d.set(d.to?0:1,P.pos,q?.4:1.1,q?.35:1);noise(d.pos,q?1.5:4,'tuer')},{r:.42,door:d,room:d.a==='yard'?d.b:d.a});
     // Der Griffpunkt wandert mit dem Tuerblatt
     i.tick=()=>{const m=d.p.matrixWorld.elements;i.pos.set(m[12]+m[0]*.62,d.pos.y,m[14]+m[2]*.62)};
@@ -231,6 +233,10 @@ function tickYard(dt){
 export function toolMeshes(){
   const mk=(k,rot,pos,s=1,n=k)=>{const m=dynMesh(n,'bed');m.castShadow=false;const g=new T.Group();m.rotation.set(...rot);m.scale.setScalar(s);m.geometry.computeBoundingBox();const c=m.geometry.boundingBox.getCenter(V3());m.position.copy(c.multiplyScalar(-s).applyEuler(m.rotation)).add(V3(...pos));g.add(m);g.userData=m.userData;TOOLM[k]=g;Object.defineProperty(g.userData,'room',{get(){return P.room},set(){},configurable:true});return m};
   mk('doll',[0,0,0],[0,.09,-.01],.75);mk('crowbar',[.95,0,0],[0,.13,-.09]);mk('bottle',[0,0,0],[0,.05,0]);mk('shotgun',[0,0,0],[0,.03,-.2]);mk('skull',[0,Math.PI,0],[0,.1,-.09]);mk('bread',[0,.4,0],[0,.03,-.06],.8);mk('ham',[0,1.2,0],[0,.03,-.08],.7);mk('comb',[Math.PI/2,0,0],[0,.08,-.03]);
+  // Alles andere liegt ebenfalls sichtbar in der Hand
+  const long=(k,s=1,r=[0,Math.PI/2,0],z=-.1)=>{const n=MODEL[k]||k,b=A.geo['i_'+n].boundingBox,x=b.max.x-b.min.x,y=b.max.y-b.min.y,d=b.max.z-b.min.z;mk(k,y>=x&&y>=d?[-Math.PI/2,0,0]:x>=d?[0,Math.PI/2,0]:[0,0,0],[0,k[1]==='_'?.045:.03,z],s,n)};
+  for(const k of['k_attic','k_cell','k_iron','k_shed','k_gate'])long(k,1.3,0,-.12);mk('matry',[0,0,0],[0,.06,-.06],.8);long('fuse',1.1);mk('matches',[0,.3,0],[0,.035,-.06],1.2);mk('oilcan',[0,Math.PI/2,0],[0,-.02,-.1],.9);long('battery');long('shell');
+  {const g=new T.Group(),r=mkModel('ribbon','bed');r.position.set(0,.02,-.05);g.add(r);TOOLM.ribbon=g}
   const t=new T.Group(),c=mkModel('towel','bed');c.scale.setScalar(.45);c.position.y=.03;t.add(c);TOOLM.towel=t;
   const e=glowSprite(0xff7a26,.2,.8);e.position.set(0,.1,-.2);TOOLM.skull.add(e);
 }
@@ -248,6 +254,7 @@ export function useTool(){
   else if(k==='ham'){need('Der Kater am Ofen würde sich freuen.');cd=.6}
   else if(k==='skull'){need('Sein Licht bricht den Bann.');cd=.6}
   else if(k==='comb'||k==='towel'){if(G.mode==='forest')emit('magic',k);else need(ITEM[k][1]);cd=.6}
+  else if(/^k_|matry|fuse|matches|oilcan|ribbon/.test(k)){need(ITEM[k][1]);cd=.6}
   else if(k==='crowbar'){cd=.9;P.swing=1;sfx('whoosh',G.head,{v:.6});after(.16,()=>{const h=mainHand().ray,d=Math.hypot(Y.pos.x-P.pos.x,Y.pos.z-P.pos.z);const f=V3(-Math.sin(G.headYaw),0,-Math.cos(G.headYaw));if(Y.on&&d<1.9&&(f.x*(Y.pos.x-P.pos.x)+f.z*(Y.pos.z-P.pos.z))/d>.4&&stun(Math.max(3,7-(Q.hits||0)*1.2),false)){Q.hits=(Q.hits||0)+1;sfx('thump2',Y.pos,{v:1});rumble('both',1,120);cd=14;message('Sie taumelt. Lauf!',2)}else{noise(P.pos,4)}})}
   else if(k==='shotgun'){if(!has('shell')){sfx('click',G.head,{v:.8});need('Leer. Keine Salzpatronen.');cd=.5;return}takeAway('shell');cd=2.2;const h=G.vr?mainHand().ray:{o:G.head,d:V3(0,0,-1).applyQuaternion(G.headQ)};sfx('gun',G.head.clone(),{v:1.3});P.shake=1;P.swing=.5;rumble(mainHand().s,1,200);noise(P.pos,40);const p=h.o.clone().addScaledVector(h.d,.8);script(function*(){for(let t=0;t<.12;t+=G.dt){point(2,p,8,WARM,2.5*(1-t/.12));yield 0}point(2,null,1,WARM,0)});
     const v=V3(Y.pos.x-h.o.x,Y.pos.y+1.1-h.o.y,Y.pos.z-h.o.z),d=v.length();if(Y.on&&d<8&&v.normalize().dot(h.d)>.9&&los(h.o,V3(Y.pos.x,Y.pos.y+1.3,Y.pos.z)))stun(G.diff===2?14:20,true)}
@@ -260,7 +267,7 @@ export function tasks(){
   if(G.chapter<=1)t(false,'Überlebe ihren ersten Besuch');
   if(G.chapter===2){t(F('l_iron'),'Eisen: Vorhängeschloss an der Haustür');t(F('l_wood'),'Holz: Bretter an der Haustür');t(F('l_sign'),'Zeichen: vier Buchstaben I bis IV');t(F('l_ban'),'Bann: glühendes Siegel');t(false,'Durch die Haustür entkommen')}
   if(G.chapter===3){t(F('g_oil'),'Die Torangeln ölen');t(F('dog'),'Den Hund beruhigen');t(F('g_rib'),'Der Birke ein Band umbinden');t(has('k_gate')||F('gate'),'Den Torschlüssel finden');t(has('comb')&&has('towel'),'Gaben für die Flucht: Kamm und Handtuch');t(false,'Durch das Tor in den Wald')}
-  if(G.chapter===4)t(false,'LAUF');return o;
+  if(G.chapter===4)t(false,'LAUF');if(G.chapter===2||G.chapter===3)o.push(...sideTasks());return o;
 }
 let lastHint=-99;
 export function hint(){
@@ -291,7 +298,7 @@ export function hint(){
     else if(!has('k_gate')&&!F('gate'))h='Der Torschlüssel hängt unten im Brunnen. Die Kurbel ist laut.';
     else h='Ans Tor. Schließ auf und lauf. Sieh dich nicht um.'}
   else h='Lauf!';
-  if(G.t-lastHint<2)return;lastHint=G.t;subtitle('Püppchen: „'+h+'“',6);
+  if(G.t-lastHint<2)return;{const s=G.t-lastHint<25&&c>1&&c<4&&sideHint();if(s&&!Q.sh){Q.sh=1;h=s}else Q.sh=0}lastHint=G.t;subtitle('Püppchen: „'+h+'“',6);
   if(Math.random()<.14&&c===2&&!F('cat'))say('d_cat',null,{v:.8});
 }
 // --- Kapitelkarte
@@ -321,7 +328,7 @@ export function tickStory(dt){
   if(Q.seal?.visible&&!F('l_ban')){Q.seal.rotation.z+=dt*.15;Q.seal.material.opacity=.55+.25*Math.sin(G.t*2.1)}
   P.skullOn=P.tool==='skull'&&!P.hidden;if(P.skullOn){const p=V3(0,.1,-.25).applyMatrix4(mainHand().g.matrixWorld);point(1,p,3.8,SK,.30+.05*Math.sin(G.t*17)+.04*Math.sin(G.t*29));P.wasS=true}else if(P.wasS){P.wasS=false;point(1,null,1,SK,0)}
   const c=Q.cat;if(c?.g.visible&&W.rooms.gorn.visible){c.mx.update(c.walk?dt*1.2:dt*.0);c.g.children[0].position.y=0;const near=G.head.distanceTo(c.g.position)<3.2&&P.room==='gorn';if(near&&!F('cat')){c.g.rotation.y+=Math.atan2(Math.sin(Math.atan2(G.head.x-c.g.position.x,G.head.z-c.g.position.z)-c.g.rotation.y),Math.cos(Math.atan2(G.head.x-c.g.position.x,G.head.z-c.g.position.z)-c.g.rotation.y))*dt*1.5;if((c.t-=dt)<0){c.t=rnd(9,16);sfx(pick(['meow1','meow2','hiss']),c.g.position.clone().setY(.3),{v:1,ref:2});noise(c.g.position,8,'kater');if(!c.told){c.told=1;after(1.5,()=>say('d_cat',null,{v:.8}))}}}const b=Math.sin(G.t*.6)>-.97;c.e.forEach(e=>e.visible=b)}
-  tickRadio(dt);tickYard(dt);tickFly(dt);tickCard(dt);
+  tickRadio(dt);tickYard(dt);tickFly(dt);tickCard(dt);tickGrab(dt);tickGlint(G.mode==='forest'?[]:Q.items,dt);tickMissions(dt);
 }
 const SK=new T.Color(1,.45,.15);
 // --- Ablauf
