@@ -67,7 +67,8 @@ const catVar = n => { const k = cats().find(k => k.name === n); return k ? `var(
 function overview(d, ym) {
   const n = now(), m = E.month(d, ym, n), pl = E.plan(d, n), t = E.diff(ym, n);
   const save = t < 0 ? E.sum(d.deposits.filter(x => x.date.slice(0, 7) === ym), x => x.amount) : t === 0 ? E.sum(pl.goals, g => Math.max(g.now, g.cur)) : pl.total[t] || 0;
-  return { m, pl, t, save, avail: m.income - m.fixed - m.spent - save, free: m.income - m.fixed - m.variable - save };
+  // Flexible Budgets zählen voll mit, bei Überschreitung die echten Ausgaben. flex: davon noch nicht ausgegeben
+  return { m, pl, t, save, avail: m.income - m.fixed - m.variable - save, flex: Math.max(0, m.variable - m.spent) };
 }
 
 /* ---------- Reaktionen der Katzen ---------- */
@@ -85,7 +86,7 @@ Cats.lines = () => {
   if (sheet) return ['Du schaffst das!', 'Ich passe hier auf.'];
   const d = data(), o = overview(d, now()), l = ['Heb mich mal hoch!'], nm = raw.settings.main.name;
   if (nm && S.tab === 'start') l.push(`Hallo ${nm}!`);
-  if (S.tab === 'start') { const k = o.m.bills.filter(b => !b.paid).length; l.push(o.avail < 0 ? 'Diesen Monat wird es knapp.' : `Noch ${eur0(o.avail)} verfügbar.`, k ? (k === 1 ? 'Noch 1 Rechnung offen.' : `Noch ${k} Rechnungen offen.`) : 'Zeit für ein Nickerchen.'); }
+  if (S.tab === 'start') { const k = o.m.bills.filter(b => !b.paid).length; l.push(o.avail < 0 ? 'Diesen Monat wird es knapp.' : `${eur0(o.avail)} bleiben übrig.`, k ? (k === 1 ? 'Noch 1 Rechnung offen.' : `Noch ${k} Rechnungen offen.`) : 'Zeit für ein Nickerchen.'); }
   if (S.tab === 'kosten' && !d.items.some(i => /futter|katze/i.test(i.name))) l.push('Ist unser Futter schon eingeplant?');
   if (S.tab === 'ziele') d.goals.forEach(g => l.push(`${g.name}: ${Math.floor(E.goalState(d, g, now()).saved / g.target * 100)} % geschafft.`));
   return l;
@@ -96,6 +97,12 @@ const btn = (act, label, attr = '', cls = '') => `<button type="button" class="b
 const at = f => 'data-id="' + esc(f) + '"';
 const num = (key, v) => `<span data-n="${key}" data-v="${E.r2(v)}">${eur0(v)}</span>`;
 const dot = c => `<i class="dot" style="background:${c}"></i>`;
+// Balken: data-w wächst beim Zeichnen vom alten auf den neuen Wert, der Katzenkopf läuft am Ende mit
+const wide = (key, pct, style, inner = '', cls = '') => `<i class="${cls}" data-w="${key}" data-p="${Math.max(0, Math.min(100, pct)).toFixed(2)}" style="width:0;${style}">${inner}</i>`;
+function track(key, total, seg, cat) {
+  const used = E.sum(seg, x => x.v), end = Math.min(100, used / total * 100);
+  return `<div class="track"><div class="stack">${seg.map((x, i) => x.v > 0 ? wide(key + i, x.v / total * 100, `background:${x.c}`, x.done != null ? `<u class="open" style="left:${Math.min(100, x.done / x.v * 100)}%"></u>` : '', 'sg') : '').join('')}</div><img class="rider" src="${Cats.head(cat)}" alt="" data-l="${key}" data-p="${end.toFixed(2)}" style="left:0"></div>`;
+}
 const more = (act, t, a = '') => `<button type="button" class="row more" data-act="${act}" ${a}>${t}</button>`;
 const mon = () => { const n = now(), ym = S.ym || n; return `<div class="mon"><button class="ic" data-act="prev" aria-label="Vorheriger Monat">${svg('left')}</button><button class="mt" data-act="heute" ${ym === n ? 'disabled' : ''}>${mLong(ym)}</button><button class="ic" data-act="next" aria-label="Nächster Monat" ${E.diff(ym, n) >= 24 ? 'disabled' : ''}>${svg('right')}</button></div>`; };
 const gear = `<button class="ic" data-act="settings" aria-label="Einstellungen">${svg('gear')}</button>`;
@@ -103,12 +110,12 @@ const gear = `<button class="ic" data-act="settings" aria-label="Einstellungen">
 /* ---------- Start ---------- */
 function vStart(d) {
   const n = now(), ym = S.ym || n, o = overview(d, ym), { m, pl, t } = o, dim = new Date(+ym.slice(0, 4), +ym.slice(5), 0).getDate(), left = dim - +today().slice(8) + 1;
-  const total = Math.max(m.income, m.fixed + m.spent + o.save, 1), seg = [['Fixkosten', m.fixed, 'var(--s1)', 'go-fixed'], ['Ausgegeben', m.spent, 'var(--s2)', 'go-variable'], [t < 0 ? 'Gespart' : 'Sparen', o.save, 'var(--s3)', 'go-ziele']];
+  const total = Math.max(m.income, m.fixed + m.variable + o.save, 1), seg = [['Fixkosten', m.fixed, 'var(--s1)', 'go-fixed'], ['Flexible Kosten', m.variable, 'var(--s2)', 'go-variable'], [t < 0 ? 'Gespart' : 'Sparen', o.save, 'var(--s3)', 'go-ziele']];
   const gt = E.sum(d.goals, g => g.target), gs = E.sum(d.goals, g => Math.min(g.target, E.goalState(d, g, n).saved)), treats = raw.settings.cats?.treats ?? 3;
-  let h = `<header class="hero"><div class="w"><div class="top">${mon()}${gear}</div><p class="lab">${o.avail < 0 ? 'Du bist drüber um' : t < 0 ? 'Übrig geblieben' : 'Noch verfügbar'}</p><h1 class="big ${o.avail < 0 ? 'neg' : ''}">${num('avail', Math.abs(o.avail))}</h1><p class="sub">${o.avail < 0 ? 'Schieb etwas auf oder senke eine Rate.' : t === 0 ? `${eur0(o.avail / left)} am Tag bis zum ${dim}.` : t > 0 ? 'nach Fixkosten und Sparen' : 'in diesem Monat'}</p>
+  let h = `<header class="hero"><div class="w"><div class="top">${mon()}${gear}</div><p class="lab">${o.avail < 0 ? 'Du bist drüber um' : t < 0 ? 'Übrig geblieben' : 'Bleibt übrig'}</p><h1 class="big ${o.avail < 0 ? 'neg' : ''}">${num('avail', Math.abs(o.avail))}</h1><p class="sub">${o.avail < 0 ? 'Schieb etwas auf oder senke eine Rate.' : t === 0 && o.flex > .5 ? `Dazu ${eur0(o.flex)} für Flexibles, das sind ${eur0(o.flex / left)} am Tag.` : t < 0 ? 'in diesem Monat' : 'nach allen Kosten und Sparraten'}</p>
     <div class="room"><canvas id="room" data-fill="${gt ? gs / gt : 0}"></canvas><i class="p1" data-perch="kratzbaum"></i><i class="p2" data-perch="boden" data-full></i>${d.settings.cats === false ? '' : `<div class="toys"><button class="ic" data-act="feed" aria-label="Füttern, ${treats} Leckerli übrig">${svg('fisch')}<b>${treats}</b></button><button class="ic" data-act="play" aria-label="Wollknäuel werfen">${svg('wolle')}</button></div>`}</div></div></header><main class="w">
-    <section class="card month"><button type="button" class="line" data-act="go-income"><span>Einnahmen</span><b>${num('inc', m.income)}</b></button><div class="stack">${seg.filter(s => s[1] > 0).map(s => `<i style="width:${s[1] / total * 100}%;background:${s[2]}"></i>`).join('')}</div>
-    ${seg.map((s, i) => `<button type="button" class="line" data-act="${s[3]}">${dot(s[2])}<span>${s[0]}</span><b>${num('seg' + i, s[1])}</b></button>`).join('')}</section>`;
+    <section class="card month"><button type="button" class="line" data-act="go-income"><span>Einnahmen</span><b>${num('inc', m.income)}</b></button>${track('st', total, seg.map((s, i) => ({ v: s[1], c: s[2], done: i === 1 ? m.spent : null })), 'sapha')}
+    ${seg.map((s, i) => `<button type="button" class="line" data-act="${s[3]}">${dot(s[2])}<span>${s[0]}${i === 1 && m.variable > 0 ? `<small>${eur0(m.spent)} davon ausgegeben</small>` : ''}</span><b>${num('seg' + i, s[1])}</b></button>`).join('')}</section>`;
   const tp = t === 0 ? tips(d)[0] : null;
   if (tp?.hot) h += tipCard(tp, 'tipp', 1);
   // Offene Rechnungen und Sparraten in einer Liste
@@ -126,12 +133,12 @@ const tipCard = (x, perch, link) => `<div class="hd"></div><article class="card 
 /* ---------- Kosten ---------- */
 const KT = { fixed: 'Fixkosten', variable: 'Flexibel', income: 'Einnahmen' };
 function vKosten(d) {
-  const n = now(), m = E.month(d, n, n), k = S.kind, left = m.regular - m.fixed - E.sum(m.budgets, b => b.budget), vb = E.sum(m.budgets, b => b.budget), T = Math.max(m.regular, m.fixed + vb, 1);
+  const n = now(), m = E.month(d, n, n), k = S.kind, vb = m.variable, left = m.income - m.fixed - vb, T = Math.max(m.income, m.fixed + vb, 1), save = overview(d, n).save;
   const list = d.items.filter(i => i.kind === k && (!i.end || i.end >= n)), sp = Object.fromEntries(m.budgets.map(b => [b.item.id, b]));
-  const row = i => { const b = sp[i.id]; return `<div class="row ${i.off ? 'out' : ''}"><button type="button" class="pl" data-act="item" ${at(i.id)}><span class="n"><b>${esc(i.name)}</b>${b ? `<span class="bar"><i style="width:${b.budget ? Math.min(100, b.spent / b.budget * 100) : 0}%;background:${b.spent > b.budget + .005 ? 'var(--bad)' : 'var(--s2)'}"></i></span><small class="${b.spent > b.budget + .005 ? 'bad' : ''}">${b.spent > b.budget + .005 ? eur(b.spent - b.budget) + ' über dem Budget' : 'noch ' + eur(b.budget - b.spent)}</small>` : ''}${E.every(i) > 1 ? `<small>${EVERY[i.every]}, wieder ${E.nextDue({ ...i, off: false }, n) ? mShort(E.nextDue({ ...i, off: false }, n)) : '–'}</small>` : ''}${i.start > n ? `<small>ab ${mShort(i.start)}</small>` : ''}${i.end ? `<small>bis ${mShort(i.end)}</small>` : ''}</span><span class="a">${eur(E.base(i, n))}</span></button><button type="button" class="sw" role="switch" aria-checked="${!i.off}" data-act="toggle" ${at(i.id)} aria-label="${esc(i.name)} mitrechnen"><i></i></button></div>`; };
-  const mSum = l => E.sum(l.filter(i => E.active(i, n)), i => E.base(i, n) / (k === 'income' && E.every(i) > 1 ? Infinity : E.every(i)));
+  const row = i => { const b = sp[i.id]; return `<div class="row ${i.off ? 'out' : ''}"><button type="button" class="pl" data-act="item" ${at(i.id)}><span class="n"><b>${esc(i.name)}</b>${b ? `<span class="bar">${wide('b' + esc(i.id), b.budget ? b.spent / b.budget * 100 : b.spent ? 100 : 0, `background:${b.spent > b.budget + .005 ? 'var(--bad)' : 'var(--s2)'}`, '', 'sg')}</span><small class="${b.spent > b.budget + .005 ? 'bad' : ''}">${b.spent > b.budget + .005 ? eur(b.spent - b.budget) + ' über dem Budget' : 'noch ' + eur(b.budget - b.spent)}</small>` : ''}${E.every(i) > 1 ? `<small>${EVERY[i.every]}, wieder ${E.nextDue({ ...i, off: false }, n) ? mShort(E.nextDue({ ...i, off: false }, n)) : '–'}</small>` : ''}${i.start > n ? `<small>ab ${mShort(i.start)}</small>` : ''}${i.end ? `<small>bis ${mShort(i.end)}</small>` : ''}</span><span class="a">${eur(E.base(i, n))}</span></button><button type="button" class="sw" role="switch" aria-checked="${!i.off}" data-act="toggle" ${at(i.id)} aria-label="${esc(i.name)} mitrechnen"><i></i></button></div>`; };
+  const mSum = l => E.sum(l.filter(i => E.active(i, n)), i => k === 'income' && E.every(i) > 1 ? (E.due(i, n) ? E.amount(d, i, n) : 0) : E.every(i) > 1 ? E.base(i, n) / E.every(i) : E.amount(d, i, n));
   const groups = k === 'income' ? [['', list]] : [...cats().map(c => c.name), ''].map(c => [c, list.filter(i => (i.cat || '') === c)]).filter(g => g[1].length);
-  let h = `<header><div class="w"><div class="top"><b>Kosten und Einnahmen</b>${gear}</div></div></header><div class="sum" ><div class="w"><section class="card" data-perch="summe" data-full><div class="line"><span>Bleibt im Monat</span><b class="mid ${left < 0 ? 'bad' : ''}">${num('left', left)}</b></div><div class="stack"><i style="width:${m.fixed / T * 100}%;background:var(--s1)"></i><i style="width:${vb / T * 100}%;background:var(--s2)"></i></div><div class="key"><span>${dot('var(--s1)')}Fix ${eur0(m.fixed)}</span><span>${dot('var(--s2)')}Flexibel ${eur0(vb)}</span></div></section></div></div>
+  let h = `<header><div class="w"><div class="top"><b>Kosten und Einnahmen</b>${gear}</div></div></header><div class="sum" ><div class="w"><section class="card" data-perch="summe" data-full><div class="line"><span>${save > .5 ? 'Bleibt vor dem Sparen' : 'Bleibt übrig'}</span><b class="mid ${left < 0 ? 'bad' : ''}">${num('left', left)}</b></div>${track('ko', T, [{ v: m.fixed, c: 'var(--s1)' }, { v: vb, c: 'var(--s2)', done: m.spent }], 'simba')}<div class="key"><span>${dot('var(--s1)')}Fix ${eur0(m.fixed)}</span><span>${dot('var(--s2)')}Flexibel ${eur0(vb)}</span>${save > .5 ? `<span>${dot('var(--s3)')}Sparen ${eur0(save)}</span>` : ''}</div></section></div></div>
   <main class="w"><div class="seg" role="group" aria-label="Bereich">${Object.entries(KT).map(([v, l]) => `<button type="button" data-act="kind" data-v="${v}" aria-pressed="${v === k}">${l}</button>`).join('')}</div>`;
   h += groups.map(([c, l], i) => l.length || k === 'income' && list.length ? `<div class="hd"><h2>${k === 'income' ? 'Deine Einnahmen' : (c ? `${dot(catVar(c))}${esc(c)}` : 'Ohne Kategorie')}</h2></div><section class="card list" data-perch="g${i}">${l.map(row).join('')}<div class="row foot"><span class="n">Zusammen im Monat</span><span class="a">${eur(mSum(l))}</span></div></section>` : '').join('');
   if (!list.length) h += `<div class="hd"></div><section class="card empty2" data-perch="leer"><h3>${k === 'income' ? 'Was kommt rein?' : k === 'fixed' ? 'Was zahlst du regelmäßig?' : 'Wofür gibst du mal mehr, mal weniger aus?'}</h3><p>${k === 'income' ? 'Trage dein Gehalt und alles andere ein.' : 'Du bestimmst selbst, was hier steht, wie es heißt und in welche Kategorie es gehört.'}</p></section>`;
@@ -143,7 +150,7 @@ const finText = (x, n) => x.done ? 'geschafft' : x.finish === null ? 'so nicht e
 function route(p, cat) {
   const a = [[14, 46], [100, -14], [190, 86], [286, 18]], f = (t, k) => { const u = 1 - t; return u * u * u * a[0][k] + 3 * u * u * t * a[1][k] + 3 * u * t * t * a[2][k] + t * t * t * a[3][k]; };
   const pts = e => Array.from({ length: 41 }, (_, i) => f(i / 40 * e, 0).toFixed(1) + ' ' + f(i / 40 * e, 1).toFixed(1)).join('L'), s = cat === 'simba';
-  return `<svg class="route" viewBox="0 -4 300 66" aria-hidden="true"><path d="M${pts(1)}" fill="none" stroke="var(--track)" stroke-width="6" stroke-linecap="round" stroke-dasharray="1 10"/>${p > 0 ? `<path d="M${pts(p)}" fill="none" stroke="var(--s3)" stroke-width="6" stroke-linecap="round"/>` : ''}<path d="M286 18V-1l13 5-13 5" fill="var(--hot)" stroke="var(--ink)" stroke-width="2" stroke-linejoin="round"/><image href="${Cats.head(cat)}" x="${f(p, 0) - (s ? 15 : 13)}" y="${f(p, 1) - (s ? 13 : 18)}" width="${s ? 30 : 26}" height="${s ? 24 : 30}" style="image-rendering:pixelated"/></svg>`;
+  return `<svg class="route" viewBox="0 -4 300 66" aria-hidden="true"><path d="M${pts(1)}" fill="none" stroke="var(--track)" stroke-width="6" stroke-linecap="round" stroke-dasharray="1 10"/>${p > 0 ? `<path class="go" pathLength="1" d="M${pts(p)}" fill="none" stroke="var(--s3)" stroke-width="6" stroke-linecap="round"/>` : ''}<path d="M286 18V-1l13 5-13 5" fill="var(--hot)" stroke="var(--ink)" stroke-width="2" stroke-linejoin="round"/><image href="${Cats.head(cat)}" x="${f(p, 0) - (s ? 15 : 13)}" y="${f(p, 1) - (s ? 13 : 18)}" width="${s ? 30 : 26}" height="${s ? 24 : 30}" style="image-rendering:pixelated"/></svg>`;
 }
 function vZiele(d) {
   const n = now(), pl = E.plan(d, n), tot = E.sum(pl.goals, g => g.now), late = pl.goals.filter(g => g.late);
@@ -167,8 +174,8 @@ function vStatistik(d) {
   const n = now(), ym = S.ym || n, by = E.byCategory(d, ym), sum = E.sum(by, x => x.v), mx = by[0]?.v || 1, o = overview(d, ym);
   const hist = Array.from({ length: 6 }, (_, k) => E.add(n, k - 5)).map(y => { const m = E.month(d, y, n); return { y, inc: m.income, out: m.fixed + m.spent }; }), top = Math.max(1, ...hist.flatMap(x => [x.inc, x.out])), known = hist.filter(x => x.inc || x.out).length, q = m => o.m.income ? Math.round(m / o.m.income * 100) : 0;
   const sh = S.all.cat ? by : by.slice(0, 6), rest = E.sum(by.slice(sh.length), x => x.v);
-  let h = `<header><div class="w"><div class="top">${mon()}${gear}</div><p class="lab">Kosten insgesamt</p><h1 class="big">${num('sum', sum)}</h1><p class="sub">${o.m.income ? `Das sind ${q(sum)} % deiner Einnahmen. ${o.save > 0 ? `${q(o.save)} % ${o.t < 0 ? 'hast du gespart' : 'gehen ins Sparen'}.` : ''}` : 'Trage Einnahmen ein, dann siehst du den Anteil.'}</p></div></header><main class="w">
-  <div class="hd"><h2>Wohin das Geld geht</h2></div><section class="card cats2" data-perch="kat">${sh.map(x => `<div class="cb"><span>${dot(catVar(x.name))}${esc(x.name || 'Ohne Kategorie')}</span><b>${eur0(x.v)}</b><small>${Math.round(x.v / sum * 100)} %</small><i style="width:${x.v / mx * 100}%;background:${catVar(x.name)}"></i></div>`).join('') || '<div class="empty">In diesem Monat gibt es noch keine Kosten.</div>'}${rest > 0 ? more('all', `${by.length - sh.length} weitere, zusammen ${eur0(rest)}`, 'data-v="cat"') : ''}</section>
+  let h = `<header><div class="w"><div class="top">${mon()}${gear}</div><p class="lab">${o.t === 0 ? 'Fixkosten und Ausgaben bisher' : 'Kosten insgesamt'}</p><h1 class="big">${num('sum', sum)}</h1><p class="sub">${o.m.income ? `Das sind ${q(sum)} % deiner Einnahmen. ${o.save > 0 ? `${q(o.save)} % ${o.t < 0 ? 'hast du gespart' : 'gehen ins Sparen'}.` : ''}` : 'Trage Einnahmen ein, dann siehst du den Anteil.'}</p></div></header><main class="w">
+  <div class="hd"><h2>Wohin das Geld geht</h2></div><section class="card cats2" data-perch="kat">${sh.map(x => `<div class="cb"><span>${dot(catVar(x.name))}${esc(x.name || 'Ohne Kategorie')}</span><b>${eur0(x.v)}</b><small>${Math.round(x.v / sum * 100)} %</small>${wide('k' + esc(x.name), x.v / mx * 100, `background:${catVar(x.name)}`, '', 'sg')}</div>`).join('') || '<div class="empty">In diesem Monat gibt es noch keine Kosten.</div>'}${rest > 0 ? more('all', `${by.length - sh.length} weitere, zusammen ${eur0(rest)}`, 'data-v="cat"') : ''}</section>
   <div class="hd"><h2>Die letzten Monate</h2></div><section class="card" data-perch="verlauf">${known > 1 ? `<div class="key"><span>${dot('var(--s1)')}Einnahmen</span><span>${dot('var(--s2)')}Kosten</span></div><div class="cols">${hist.map(x => `<button type="button" data-act="ym" data-v="${x.y}" aria-pressed="${x.y === ym}" aria-label="${mLong(x.y)}: Einnahmen ${eur0(x.inc)}, Kosten ${eur0(x.out)}"><span><i style="height:${x.inc / top * 100}%;background:var(--s1)"></i><i style="height:${x.out / top * 100}%;background:var(--s2)"></i></span>${mTiny(x.y)}</button>`).join('')}</div><p class="read">${mLong(ym)}: ${eur0(o.m.income)} rein, ${eur0(o.m.fixed + o.m.spent)} raus</p>` : '<div class="empty">Ab dem nächsten Monat siehst du hier, wie sich Einnahmen und Kosten entwickeln.</div>'}</section><span id="tipps"></span>`;
   const t = tips(d); if (t.length) h += `<div class="hd"><h2>Tipps für dich</h2></div>` + t.slice(0, S.all.tips ? 99 : 3).map((x, i) => tipCard(x, 't' + i)).join('') + (t.length > 3 && !S.all.tips ? `<div class="acts mid2">${btn('all', `${t.length - 3} weitere Tipps`, 'data-v="tips"', 'ghost')}</div>` : '');
   return h + '</main>';
@@ -308,9 +315,10 @@ const catRow = k => `<div class="cr" data-old="${esc(k.old === undefined ? k.nam
 /* Live-Vorschau: rechnet bei jeder Eingabe den ganzen Plan mit dem ungespeicherten Stand durch */
 function preview() {
   const el = $('x-live'); if (!cur?.live || !el) return; let r; try { r = cur.read(); } catch { el.innerHTML = '<span>Hier siehst du sofort, was sich ändert.</span>'; return; }
-  const n = now(), ym = cur.live === 'avail' && r[2].ym || n, a = data(), b = data({ coll: r[0], id: r[1], body: r[2] }), oa = overview(a, ym), ob2 = overview(b, ym), L = d => { const m = E.month(d, n, n); return m.regular - m.fixed - E.sum(m.budgets, x => x.budget); };
+  const n = now(), ym = cur.live === 'avail' && r[2].ym || n, a = data(), b = data({ coll: r[0], id: r[1], body: r[2] }), oa = overview(a, ym), ob2 = overview(b, ym), L = d => { const m = E.month(d, n, n); return m.income - m.fixed - m.variable; };
   const line = (t, x, y) => `<span>${t}</span><b>${Math.round(x) !== Math.round(y) ? `<s>${eur0(x)}</s> ` : ''}<em class="${y < -.5 ? 'bad' : ''}">${eur0(y)}</em></b>`;
-  let h = cur.live === 'goal' ? '' : cur.live === 'left' ? line('Bleibt im Monat', L(a), L(b)) : line('Noch verfügbar', oa.avail, ob2.avail);
+  let h = cur.live === 'goal' ? '' : cur.live === 'left' ? line(ob2.save > .5 ? 'Bleibt vor dem Sparen' : 'Bleibt übrig', L(a), L(b)) : line('Bleibt übrig', oa.avail, ob2.avail);
+  if (cur.live === 'avail') { const mb = r[0] === 'spends' ? r[2].date.slice(0, 7) : ym, rest = d => Object.fromEntries(E.month(d, mb, n).budgets.map(x => [x.item.id, x.budget - x.spent])), x = rest(a), y = rest(b); for (const i of b.items) if (y[i.id] !== undefined && Math.abs((x[i.id] ?? 0) - y[i.id]) > .005) h = line(`${esc(i.name)}: noch`, x[i.id] ?? 0, y[i.id]) + h; }
   const gid = r[0] === 'goals' ? r[1] : r[0] === 'deposits' ? r[2].goal : null, sh = ob2.pl.goals.filter(g => { const o = oa.pl.goals.find(x => x.id === g.id); return g.id === gid || !o || o.finish !== g.finish || o.late !== g.late; });
   h += sh.slice(0, 3).map(g => `<span>${esc(g.g.name)}</span><b class="${g.late || (!g.done && g.finish === null) ? 'bad' : ''}">${g.id === gid && !g.done && r[0] === 'goals' ? eur0(g.now) + ', ' : ''}${g.late ? 'erst ' : ''}${finText(g, n)}</b>`).join('');
   el.innerHTML = h;
@@ -364,6 +372,14 @@ document.addEventListener('pointerdown', e => dragging = e.target.id === 'sim');
 function count() { // große Zahlen laufen weich auf den neuen Wert
   for (const e of $('app').querySelectorAll('[data-n]')) { const k = e.dataset.n, to = +e.dataset.v, from = seen[k]; seen[k] = to; if (from === undefined || from === to || calm.matches) continue; const t0 = performance.now(), f = t => { if (!e.isConnected) return; const u = Math.min(1, (t - t0) / 450); e.textContent = eur0(from + (to - from) * (1 - (1 - u) ** 3)); if (u < 1) requestAnimationFrame(f); }; e.textContent = eur0(from); requestAnimationFrame(f); }
 }
+const seenW = {};
+function grow(fresh) {
+  const l = [...$('app').querySelectorAll('[data-w],[data-l]')]; if (fresh) for (const k in seenW) delete seenW[k];
+  const set = (e, p) => e.dataset.l ? e.style.left = `clamp(13px, ${p}%, calc(100% - 13px))` : e.style.width = p + '%', key = e => e.dataset.l ? 'l' + e.dataset.l : 'w' + e.dataset.w;
+  for (const e of l) { e.style.transition = 'none'; set(e, calm.matches ? e.dataset.p : seenW[key(e)] ?? 0); seenW[key(e)] = e.dataset.p; }
+  if (calm.matches || !l.length) return; void $('app').offsetWidth; for (const e of l) { e.style.transition = ''; set(e, e.dataset.p); }
+}
+let lastTab = '';
 function room() { const c = $('room'); if (c) Cats.room(c, +c.dataset.fill); }
 function render() {
   if (busy || dragging) return;
@@ -377,6 +393,7 @@ function render() {
   if (h === last) return; last = h;
   const f = document.activeElement, key = f?.dataset?.act && !f.closest('.sheet') ? `[data-act="${f.dataset.act}"]` + (f.dataset.id ? `[data-id="${CSS.escape(f.dataset.id)}"]` : '') + (f.dataset.v ? `[data-v="${CSS.escape(f.dataset.v)}"]` : '') : f?.id === 'sim' ? '#sim' : null;
   $('app').innerHTML = h; if (key) $('app').querySelector(key)?.focus({ preventScroll: true }); room(); count();
+  const fresh = lastTab !== S.tab; lastTab = S.tab; $('app').classList.toggle('fresh', fresh); grow(fresh);
 }
 let catsOn = true, wt; addEventListener('resize', () => { clearTimeout(wt); wt = setTimeout(room, 150); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { last = ''; if (!sheet && raw.settings.main?.ready) render(); } });
