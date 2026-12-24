@@ -6,6 +6,8 @@ import {U,M,point,ambOf,dynMesh,skinned,canvasTex,patch} from './gfx.js';
 import {N,collide,floorY,roomAt,los,lvOf} from './nav.js';
 import {W} from './world.js';
 import {grab,toss,dragDoor,lamp} from './grab.js';
+import {dragFlap} from './parts.js';
+import {tremble} from './dread.js';
 import {sfx,layer,heart,setEnv} from './audio.js';
 import {UI,label,message,pointer,fade,closeNote,UIP} from './ui.js';
 export const P={pos:V3(2.4,3,3.3),vy:0,yaw:0,pitch:0,crouch:false,ch:1.62,stam:1,sprint:false,speed:0,noise:0,hidden:null,items:{},tools:['doll'],tool:'doll',bat:0,light:false,frozen:false,hands:{},stepD:0,shake:0,lightLv:0,lastHide:null,pages:0};
@@ -77,15 +79,20 @@ function edge(k,d){const r=d&&!pb[k];pb[k]=d;return r}
 function vrInput(){
   const s=ren.xr.getSession();if(!s)return;const fr=ren.xr.getFrame(),ref=ren.xr.getReferenceSpace();
   inp.mx=inp.my=inp.turn=0;inp.sprintBtn=false;
-  for(const i of s.inputSources){const h=P.hands[i.handedness];if(!h||!fr)continue;
-    const rp=fr.getPose(i.targetRaySpace,ref),gp=i.gripSpace&&fr.getPose(i.gripSpace,ref);h.on=!!rp;if(!rp)continue;const t=(gp||rp).transform.position,o=rp.transform.orientation;h.g.position.set(t.x,t.y,t.z);h.g.quaternion.set(o.x,o.y,o.z,o.w);h.src=i;
+  // je Hand nur eine Quelle: Controller vor Handerkennung
+  const src={},now=performance.now();for(const i of s.inputSources)if(!src[i.handedness]||(i.gamepad&&(!src[i.handedness].gamepad||src[i.handedness].hand)))src[i.handedness]=i;
+  for(const n in P.hands){const h=P.hands[n];if(now-(h.sT||0)>600)h.on=false}
+  for(const n in src){const i=src[n],h=P.hands[n];if(!h||!fr)continue;
+    const rp=fr.getPose(i.targetRaySpace,ref),gp=i.gripSpace&&fr.getPose(i.gripSpace,ref);if(!rp)continue;h.on=true;h.sT=now;const t=(gp||rp).transform.position,o=rp.transform.orientation;h.g.position.set(t.x,t.y,t.z);h.g.quaternion.set(o.x,o.y,o.z,o.w);h.src=i;
     const g=i.gamepad;if(!g)continue;const b=n=>!!g.buttons[n]?.pressed,H=i.handedness,main=H===(G.set.left?'left':'right');const ax=g.axes[2]||0,ay=g.axes[3]||0,dz=x=>Math.abs(x)<.16?0:x;
     h.grab=(g.buttons[1]?.value||0)>.4||(g.buttons[0]?.value||0)>.4;
     const tr=edge(H+'t',(g.buttons[0]?.value||0)>.55),gr=edge(H+'g',(g.buttons[1]?.value||0)>.55),st=edge(H+'s',b(3)),a=edge(H+'a',b(4)),y=edge(H+'b',b(5));
-    if(tr||gr){h.press=true;h.trig=tr}
-    if(H==='left'){inp.mx=dz(ax);inp.my=dz(ay);if(st)P.sprint=!P.sprint;if(a)inp.flash=true;if(y)inp.hint=true}
+    if(G.set.sticky&&h.hold&&h.hold.t>.35){h.grab=!(gr||tr&&!h.hold.lamp);if(gr)continue}else if(G.set.sticky&&h.hold)h.grab=true;
+    h.raw=(g.buttons[1]?.value||0)>.5;if(tr||gr){h.press=true;h.trig=tr}
+    if(H==='left'){inp.mx=dz(ax);inp.my=dz(ay);if(st)P.sprint=!P.sprint;if(a)inp.flash=true;if(y)inp.menu=true;for(let n=7;n<g.buttons.length;n++)if(edge('Lx'+n,b(n)))inp.menu=true}
     else{inp.turn=dz(ax);if(st)inp.crouch=true;if(a)inp.bag=true;if(y)inp.next=1}
   }
+  inp.breath=P.hands.left.raw&&P.hands.right.raw;
 }
 export const rumble=(s,k=.5,ms=60)=>{if(!G.set.rumble)return;for(const n of s==='both'?['left','right']:[s]){const a=P.hands[n]?.src?.gamepad?.hapticActuators?.[0];try{a?.pulse?.(k,ms)}catch{}}};
 export const mainHand=()=>P.hands[G.set.left?'left':'right'],offHand=()=>P.hands[G.set.left?'right':'left'];
@@ -101,7 +108,7 @@ function rotRig(a){headUpdate();v.set(G.head.x-rig.position.x,0,G.head.z-rig.pos
 function rigY(now,dt=0){
   if(P.hidden){return}
   P.sy=now?P.pos.y:Math.abs(P.sy-P.pos.y)>1.2?P.pos.y:damp(P.sy,P.pos.y,14,dt);
-  if(G.vr){P.co=now?(P.crouch?-.62:0):damp(P.co||0,P.crouch?-.62:0,9,dt);rig.position.y=P.sy+P.co+(G.set.seated?.45:0)}
+  if(G.vr){P.co=now?(P.crouch?-.62:0):damp(P.co||0,P.crouch?-.62:0,9,dt);rig.position.y=P.sy+P.co+(G.set.seated?.45:0)+G.set.hgt*.05}
   else{P.ch=now?(P.crouch?.95:1.62):damp(P.ch,P.crouch?.95:1.62,9,dt);rig.position.y=P.sy;cam.position.set(0,P.ch,0)}
 }
 // --- Verstecken
@@ -145,17 +152,17 @@ export function tickPlayer(dt){
   for(const s in P.hands){const h=P.hands[s];h.m.userData.room=P.room;h.sl.userData.room=P.room}P.flm.userData.room=P.room;
   P.physCrouch=G.vr&&!G.set.seated&&!P.crouch&&G.head.y-P.pos.y<1.15;P.low=P.crouch||P.physCrouch;
   // Helligkeit am Spieler: wichtig fuer ihre Augen
-  const c=ambOf(P.room,cc);P.lightLv=damp(P.lightLv,clamp((c.r+c.g+c.b)*2.2+.06)+(P.lightOn?.55:0)+(P.skullOn?.4:0)+(P.lamp?.3:0),6,dt);
+  const c=ambOf(P.room,cc);P.lightLv=damp(P.lightLv,clamp((c.r+c.g+c.b)*2.2+.06)*1+(P.lightOn?.55:0)+(P.skullOn?.4:0)+(P.lamp?.3:0),6,dt);
 }
 const cc=new T.Color();
-function pcInput(){inp.mx=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0);inp.my=(keys.KeyS||keys.ArrowDown?1:0)-(keys.KeyW||keys.ArrowUp?1:0);P.sprint=!!(keys.ShiftLeft||keys.ShiftRight)}
+function pcInput(){inp.mx=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0);inp.my=(keys.KeyS||keys.ArrowDown?1:0)-(keys.KeyW||keys.ArrowUp?1:0);P.sprint=!!(keys.ShiftLeft||keys.ShiftRight);inp.breath=P.sprint}
 let snap=false;
 function turn(dt){if(!G.vr)return;const x=inp.turn;if(P.hidden)return;if(G.set.turn===2){if(Math.abs(x)>.15)rotRig(-x*dt*2.1)}else{if(Math.abs(x)>.6&&!snap){snap=true;rotRig(-Math.sign(x)*(G.set.turn?Math.PI/4:Math.PI/6))}else if(Math.abs(x)<.35)snap=false}}
 function move(dt){
   const m=Math.hypot(inp.mx,inp.my),run=P.sprint&&m>.3&&!P.low&&P.stam>.02&&!P.tired;
   if(P.sprint&&m<.2&&G.vr)P.sprint=false;
   P.stam=clamp(P.stam+(run?-dt/10:dt/(P.low?6:8)));if(P.stam<=.02&&!P.tired){P.tired=true;sfx('breath_p',null,{v:.5})}if(P.stam>.25)P.tired=false;
-  let s=(P.low?.95:run?3.35:1.75)*1*(P.slow||1);if(G.mode==='forest'&&run)s=3.9;
+  let s=(P.low?.95:run?3.35:1.75)*[.8,1,1.2][G.set.move]*(P.slow||1)*(P.hands.left.hold?.big||P.hands.right.hold?.big?.7:1);if(G.mode==='forest'&&run)s=3.9;
   P.running=run;
   if(m>.01){const yaw=G.vr?G.headYaw:P.yaw,k=Math.min(1,m)*s*dt/m,sx=Math.sin(yaw),cz=Math.cos(yaw);const dx=(inp.mx*cz+inp.my*sx)*k,dz=(-inp.mx*sx+inp.my*cz)*k;
     tmp.x=P.pos.x+dx;tmp.z=P.pos.z+dz;const ox=P.pos.x,oz=P.pos.z;P.collide?P.collide(tmp):collide(tmp,P.pos.y,.22);
@@ -181,6 +188,7 @@ function hidden(dt){
   const h=P.hidden;const d=G.head.distanceTo(h.p)/dt,a=Math.abs(Math.atan2(Math.sin(G.headYaw-h.y),Math.cos(G.headYaw-h.y)))/dt;h.p.copy(G.head);h.y=G.headYaw;let hv=0;
   if(G.vr){for(const s in P.hands){const q=P.hands[s];v.copy(q.g.position);hv=Math.max(hv,v.distanceTo(q.prev)/dt);q.prev.copy(v)}}
   let m=G.vr?Math.max(0,d-.12)*1.1+Math.max(0,a-.7)*.35+Math.max(0,hv-.5)*.5:Math.max(0,a-.9)*.3;if(P.warped||G.t-h.t0<1){m=0;P.warped=false}
+  if(inp.breath&&!(P.gasp>0)){P.held=(P.held||0)+dt;m*=.25;if(P.held>9){P.gasp=6;P.held=0;sfx('breath_p',null,{v:.9});emit('noise',{p:P.pos.clone(),r:4,k:'versteck'});message('Du schnappst nach Luft!',1.8)}}else{P.held=Math.max(0,(P.held||0)-dt*2);P.gasp=Math.max(0,(P.gasp||0)-dt)}
   h.mv=damp(h.mv,Math.min(1.5,m)+(P.mic||0),4,dt);if(h.mv>.35){if((bt-=dt)<0){bt=.7;emit('noise',{p:P.pos.clone(),r:1+h.mv*3.4,k:'versteck'});sfx('floorwalk'+(Math.random()*8|0),G.head.clone(),{v:.22,r:1.25})}}
 }
 // --- Haende, Werkzeuge
@@ -193,7 +201,8 @@ function hands(dt){
       v.applyQuaternion(h.lq);h.g.position.copy(cam.position).add(v);h.g.quaternion.copy(h.lq);if(h===R&&P.sw>.01)h.g.quaternion.multiply(q.setFromEuler(e.set(-1.2*P.sw,.5*P.sw,0)));h.on=true}
     if(P.swing>0)P.swing=Math.max(0,P.swing-dt*3.2);
   }
-  for(const s in P.hands){const h=P.hands[s];h.g.visible=!!h.on&&!P.hideHands&&!slat?.visible;const tool=h===R&&P.tool&&P.tool!=='none'||h===L&&P.has?.('flashlight');h.grip=h.hold?(h.hold.tp.y<0?.95:clamp(.95-h.hold.r*3.2,.42,.92)):h.drag?.75:tool?.92:h.grab?.9:.22;poseHand(h,dt);
+  for(const s in P.hands){const h=P.hands[s];h.g.visible=!!h.on&&!P.hideHands&&!slat?.visible;const tool=h===R&&P.tool&&P.tool!=='none'||h===L&&P.has?.('flashlight');h.grip=h.hold?(h.hold.tp.y<0?.95:clamp(.95-h.hold.r*3.2,.42,.92)):h.drag||h.fl||h.sh?.8:tool?.92:h.grab?.9:.22;poseHand(h,dt);
+    {const k=tremble();if(k){h.g.position.x+=Math.sin(G.t*31+(h===R?0:2))*k;h.g.position.y+=Math.sin(G.t*37+1)*k;h.g.rotateX(Math.sin(G.t*29)*k*2.5)}}
     h.g.updateMatrixWorld(true);h.ray.o.setFromMatrixPosition(h.g.matrixWorld);h.ray.d.set(0,0,-1).transformDirection(h.g.matrixWorld);
     if(!G.vr&&h===R){h.ray.o.copy(G.head);h.ray.d.set(0,0,-1).applyQuaternion(G.headQ);if(uiOpen()&&P.mouse&&!document.pointerLockElement){h.ray.d.set(P.mouse.x,P.mouse.y,.5).unproject(cam).sub(G.head).normalize()}}}
   for(const k in TOOLM){const m=TOOLM[k];const on=k===(P.show?.k||P.tool)&&!R.hold;if(m.parent!==R.g)R.g.add(m);m.visible=on;m.userData.room=P.room;if(P.show?.k===k){const t=1-P.show.t/P.show.d;m.rotation.z=-Math.sin(Math.min(1,t*1.6)*Math.PI/2)*1.4;m.position.z=-.06*Math.sin(t*Math.PI)}else if(m.rotation.z||m.position.z){m.rotation.z=0;m.position.z=0}}
@@ -207,7 +216,7 @@ function flash(dt){
   const on=has('flashlight')&&P.light&&P.bat>0&&!(P.hidden&&P.hidden.off)&&!P.dead;
   if(on){P.bat=Math.max(0,P.bat-dt/(G.diff===2?200:G.diff?270:360));if(P.bat===0){P.light=false;sfx('click',G.head.clone(),{v:.6});message(has('battery')?'Die Lampe ist leer. Batterien einlegen: '+(G.vr?'X halten oder erneut drücken':'R'):'Die Batterien sind leer.')}}
   P.lightOn=on;let k=on?1:0;if(on&&P.bat<.16)k*=Math.random()<.06?.15:.55+.45*P.bat/.16;if(P.jam>0){P.jam-=dt;k*=Math.random()<.4?.05:.7}
-  fk=damp(fk,k,on?40:25,dt);const s=P.spot,L=offHand().g;s.visible=true;const near=clamp(.1+Math.min(hit.distanceTo(s.position),(G.yd||99)*1.1)*.13,.16,1);s.intensity=fk<.01?0:78*near*fk*(P.bat<.3?.65+P.bat*1.17:1);s.castShadow=fk>.02&&G.set.quality>0;
+  fk=damp(fk,k,on?40:25,dt);const s=P.spot,L=offHand().g;s.visible=true;const near=clamp(.1+Math.min(hit.distanceTo(s.position),(G.yd||99)*1.1)*.13,.16,1);s.intensity=fk<.01?0:78*[.6,1,1.5][G.set.lamp]*near*fk*(P.bat<.3?.65+P.bat*1.17:1);s.castShadow=fk>.02&&G.set.quality>0;
   v.set(0,0,-.07).applyMatrix4(L.matrixWorld);v2.set(0,0,-1).transformDirection(L.matrixWorld);if(offHand().hold){v2.set(0,-.08,-1).applyQuaternion(G.headQ).normalize();v.copy(G.head).addScaledVector(v2,.12);v.y-=.2}s.position.copy(v);s.target.position.copy(v).add(v2);s.target.updateMatrixWorld();
   if((ht-=dt)<0){ht=.05;hit.copy(v).addScaledVector(v2,cast(v,v2,9))}
   const d=hit.distanceTo(v);bc.setRGB(1,.86,.66);point(0,v3.copy(hit).addScaledVector(v2,-.25),7,bc,s.intensity*.0052/(1+d*.06));
@@ -223,21 +232,31 @@ function aim(dt){
   const R=mainHand(),L=offHand();const press=G.vr?{r:R.press,l:L.press}:{r:inp.use,l:false};
   ray.length=0;for(const h of G.vr?[R,L]:[R]){h.ray.press=G.vr?!!h.press:!!inp.click;h.ray.len=0;if(h.on)ray.push(h.ray)}
   const ui=uiOpen()?pointer(ray):null;for(const h of[R,L]){h.beam.visible=G.vr&&!!ui&&h.on&&h.ray.len>0;h.beam.scale.z=h.ray.len||1}
-  const busy=uiOpen()||G.paused||P.frozen||P.busy||G.reading;let best=null,bs=1e9,bh=R;
+  const busy=uiOpen()||G.paused||P.frozen||P.busy||G.reading;let done=false;
   if(!busy){
-    if(P.hidden){best=HID;bh=R}
-    else for(const o of INT){if(o.on&&!o.on())continue;if(o.loose&&R.hold&&(!G.vr||L.hold))continue;const p=o.pos;const dh=p.distanceTo(G.head);if(dh>(o.far||2.1))continue;
-      for(const h of G.vr?[R,L]:[R]){if(!h.on||o.loose&&h.hold||G.vr&&h.drag)continue;v.copy(p).sub(h.ray.o);const t=v.dot(h.ray.d);const pd=Math.sqrt(Math.max(0,v.lengthSq()-t*t));let s=1e9;if(t>0&&t<(o.far||2.1)&&pd<o.r*(1+.12*t))s=pd/o.r+t*.25;if(G.vr&&v.length()<Math.max(.2,o.r))s=Math.min(s,v.length());if(o.loose&&s<1e8)s+=.3;if(s<bs&&(o.wall||seen(o))){bs=s;best=o;bh=h}}}
-  }
-  P.target=best;
-  if(best){const l=best===HID?null:best.label();if(best!==HID)label(l,best.pos);else label(null);
-    const pr=G.vr?(best===HID?(press.r||press.l):bh.press):press.r;if(pr){rumble(bh.s,.35,35);if(G.vr&&best.door&&!best.door.locked&&!bh.trig&&bh.ray.o.distanceTo(best.pos)<.5)dragDoor(best.door,bh);else best.use(bh);R.press=false;L.press=false;inp.use=false;inp.tool=false}}
-  else label(null);
+    if(P.hidden){P.target=HID;label(null);if(G.vr?(R.press&&R.trig||L.press&&L.trig):press.r){HID.use();done=true}}
+    else{
+      const HH=G.vr?[R,L]:[R],[best]=pickAt(HH);P.target=best;label(best&&G.set.hints?best.label():null,best?.pos);
+      for(const h of HH){if(!(G.vr?h.press:press.r))continue;
+        // Grifftaste fasst an, Abzug benutzt. Grosses wird nur gegriffen
+        const o=G.vr?pickAt([h],h.trig?x=>!x.heavy:x=>!x.hideId,!h.trig)[0]:best;if(!o)continue;rumble(h.s,.35,35);const near=h.ray.o.distanceTo(o.pos)<.55;
+        if(G.vr&&!h.trig&&near&&o.door&&!o.door.locked)dragDoor(o.door,h);else if(G.vr&&!h.trig&&near&&o.flap)dragFlap(o.flap,h);else o.use(h);h.press=false;done=true}
+    }}
+  else{P.target=null;label(null)}
+  if(done){inp.use=false;inp.tool=false}
   // Etwas in der Hand: Abzug schaltet die Laterne, am Bildschirm wirft die linke Maustaste
   if(!busy&&!P.hidden){for(const h of[R,L])if(G.vr&&h.hold?.lamp&&h.press&&h.trig&&h.hold.t>.4)lamp(h.hold,!h.hold.on);if(!G.vr&&R.hold){if(inp.tool){toss(R);inp.tool=false}else if(inp.use&&R.hold.t>.2)toss(R,true)}}
   if(!busy&&G.vr&&R.press&&R.trig&&!P.hidden&&!R.hold)inp.tool=true;
   if(G.reading&&(press.r||(G.vr&&press.l))&&!(ui&&ui.done))closeNote();
   R.press=L.press=false;inp.use=false;inp.click=false;
 }
+/** Was meint diese Hand? [Ding, Hand] */
+function pickAt(HH,ok,gr){let best=null,bs=1e9,bh=null;
+  for(const o of INT){if(ok&&!ok(o)||o.on&&!o.on())continue;const p=o.pos,far=o.far||2.1;if(p.distanceTo(G.head)>far)continue;
+    for(const h of HH){if(!h.on||o.loose&&h.hold||h.drag||h.fl||h.sh)continue;let s=1e9;
+      if(o.hit)s=h.hold?1e9:o.hit(h.ray.o,h.ray.d);else{v.copy(p).sub(h.ray.o);const t=v.dot(h.ray.d),pd=Math.sqrt(Math.max(0,v.lengthSq()-t*t));if(t>0&&t<far&&pd<o.r*(1+.12*t))s=pd/o.r+t*.25;if(G.vr&&v.length()<Math.max(.2,o.r))s=Math.min(s,v.length());if(o.loose&&!gr&&s<1e8)s+=.3*(G.vr?.4:1);if(gr&&s<1e8&&(o.loose||o.flap||o.door))s-=.4}
+      if(s<bs&&(o.wall?wallOk(o):seen(o))){bs=s;best=o;bh=h}}}
+  return[best,bh]}
+const wallOk=o=>!o.room||o.room===P.room||W.vis.has(o.room)&&los(G.head,o.pos);
 const HID={use(){unhide()},pos:V3()};
 function seen(o){if(!o.room||o.room===P.room)return true;const r=roomAt(G.head.x,G.head.z,P.pos.y+.1);if(o.room===r)return true;const d=o.door;return!!d||(W.vis.has(o.room)&&los(G.head,o.pos))}

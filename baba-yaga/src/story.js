@@ -9,6 +9,7 @@ import {Y,spawn,away,goTo,stun,voice,comeBack,investigate} from './yaga.js';
 import {sfx} from './audio.js';
 import {UI,Panel,F1,say,message,subtitle,fade,showNote,paper,place,parch,wrap} from './ui.js';
 import {resetLoose,LO,dropLoose,tickGrab,tickGlint} from './grab.js';
+import {resetParts,tickParts} from './parts.js';import {resetDread,tickDread,untrip} from './dread.js';
 import {setupMissions,tickMissions,sideTasks,sideHint} from './missions.js';
 import {ITEM,NOTES,PAGES,DEATH,NUMRU} from './text.js';
 export const Q={items:[],code:[],digits:[],seed:0,notes:[],eff:{}};
@@ -90,7 +91,7 @@ export function setup(seed){
   // Kreidezeichen
   const c=Q.code.map(i=>LET[i]);decal([c[0],ROM[0]],4.885,1.75,3.75,-Math.PI/2,'kitchen');decal([c[1],ROM[1]],10.115,4.55,3.0,Math.PI/2,'kids');decal([c[2],ROM[2]],3.85,-1.45,4.885,Math.PI,'cell1');decal([c[3],ROM[3]],9.885,7.3,3.1,-Math.PI/2,'attic');
   decal(['✞'],7.5,-1.1,.115,0,'cell2',.7,'#5a0d08');decal(['НЕ СПИ'],1.0,4.7,4.885,Math.PI,'bed',.9,'#4a0a07','bold 56px serif');decal(['ОНА СЛЫШИТ'],3.9,1.75,6.685,Math.PI,'corr0',1,'#5a5048','bold 38px serif');decal(['БЕГИ'],13.885,-1.3,5.9,-Math.PI/2,'corrC',.8,'#4a0a07','bold 78px serif');
-  resetLoose();doorsSetup();shelf();fusebox();radio();safe();altar();front();yard();animals();phone();setupMissions(seed);
+  resetLoose();resetParts(seed);resetDread(seed);{const D=rng(seed+3),L=['kids','pantry','spin','corr1','study','gorn','bath','cell3'].map(r=>[D(),r]).sort((a,b)=>a[0]-b[0]);for(const r in W.lamp){W.lamp[r].dead=W.lamp[r].dead2=false}for(const[,r]of L.slice(0,4+G.diff))if(W.lamp[r])W.lamp[r].dead2=true}doorsSetup();shelf();fusebox();radio();safe();altar();front();yard();animals();phone();setupMissions(seed);
   // Verstecke
   for(const id in A.level.hides){const h=A.level.hides[id],t=h[7];act([h[1]+(t==='schrank'||t==='sarg'?-Math.sin(h[4]*Math.PI/180)*.32:0),t==='bett'?h[2]+.25:h[2]-.2,h[3]+(t==='schrank'||t==='sarg'?-Math.cos(h[4]*Math.PI/180)*.32:0)],t==='bett'?'Unter das Bett kriechen':t==='schrank'?'In den Schrank':t==='sarg'?'In den Sarg':t==='heu'?'Ins Heu':'Hinter das Fass ducken',()=>hide(id),{r:.42,room:h[0],hideId:id})}
 }
@@ -119,14 +120,14 @@ function shelf(){
 }
 // --- Strom
 function fusebox(){
-  act([2.6,-1.35,.5],()=>F('power')?'Sicherungskasten summt':has('fuse')?'Sicherung einsetzen':'Eine Sicherung fehlt',()=>{if(F('power'))return;if(!has('fuse'))return need('Ein Steckplatz ist leer.');takeAway('fuse');flag('power')},{r:.32,room:'cell1'});
-  Q.eff.power=inst=>{blackout(true);if(!inst){sfx('zap',V3(2.6,-1.4,.5),{v:1});sfx('thump1',V3(2.6,-1.4,.5),{v:.8});for(const r in W.lamp)flick(r,rnd(1.5,4.5),1.4);message('Irgendwo oben springt ein Radio an.');noise({x:2.6,y:-2,z:.6},9);after(3,()=>{if(!Y.on)comeBack('gorn')})}hum()};
+  act([2.6,-1.35,.5],()=>Q.trip?'Hebel wieder hochdrücken':F('power')?'Sicherungskasten summt':has('fuse')?'Sicherung einsetzen':'Eine Sicherung fehlt',()=>{if(Q.trip)return untrip();if(F('power'))return;if(!has('fuse'))return need('Ein Steckplatz ist leer.');takeAway('fuse');flag('power')},{r:.32,room:'cell1'});
+  Q.eff.power=inst=>{for(const r in W.lamp){W.lamp[r].dead=!!W.lamp[r].dead2;W.lamp[r].k=.72}blackout(true);if(!inst){sfx('zap',V3(2.6,-1.4,.5),{v:1});sfx('thump1',V3(2.6,-1.4,.5),{v:.8});for(const r in W.lamp)flick(r,rnd(1.5,4.5),1.4);message('Irgendwo oben springt ein Radio an.');noise({x:2.6,y:-2,z:.6},9);after(3,()=>{if(!Y.on)comeBack('gorn')})}hum()};
 }
 function hum(){Q.humS?.stop?.();Q.humS=sfx('hum',V3(2.6,-1.4,.5),{loop:true,v:.25,ref:1})}
 let rt=0,ri=-1;
 function radio(){act([4.4,3.3,10.45],()=>F('power')?'Radio: zuhören':'Ein altes Rundfunkgerät. Kein Strom.',()=>{if(F('power')){ri=-1;rt=0}else need('Tot.')},{r:.4,room:'study'})}
 function tickRadio(dt){
-  if(!F('power')||F('iron')&&F('l_iron')){return}const p=V3(4.4,3.3,10.5);if(!Q.radio||Q.radio.done)Q.radio=sfx('static',p,{loop:true,v:.3,ref:1.4});
+  if(!F('power')||F('iron')&&F('l_iron')){return}if(Q.trip){Q.radio?.stop?.();Q.radio=null;return}const p=V3(4.4,3.3,10.5);if(!Q.radio||Q.radio.done)Q.radio=sfx('static',p,{loop:true,v:.3,ref:1.4});
   if((rt-=dt)<0){ri++;if(ri===0){say('r_att',p,{v:.95,ref:2,maxd:5});rt=4.6}else if(ri<=3){const n=Q.digits[ri-1];const h=sfx('r_n'+n,p,{v:1,ref:2});if(P.room==='study'||G.head.distanceTo(p)<5)subtitle('Radio: „… '+NUMRU[n]+' …“',1.7);rt=2.1}else{ri=-1;rt=9}}
 }
 // --- Tresor
@@ -319,7 +320,7 @@ export function begin(s){
   G.flags={...(s?.flags||{})};G.night=s?.night||1;G.diff=s?.diff??G.set.diff;G.chapter=s?.chapter||1;P.items={...(s?.items||{})};P.tools=s?.tools||[];P.tool=P.tools[0]||'none';P.bat=s?.bat??0;P.pages=s?.pages||0;P.light=false;P.dead=false;P.frozen=false;P.hidden=null;P.slow=1;P.crouch=false;P.collide=P.floor=null;Y.used=s?.used||{};Y.heat=.2;Y.menace=0;Y.log.length=0;P.stam=1;
   if(!N.walls.includes(N.gate))N.walls.push(N.gate);
   setup(s?.seed??(Math.random()*1e9|0));if(s?.wheel){Q.wheel=s.wheel;Q.wheels.forEach((m,i)=>m.rotation.x=wheelAng(Q.wheel[i]))}
-  W.power=G.chapter<2;for(const k in G.flags)if(typeof G.flags[k]==='number')Q.eff[k]?.(true);
+  W.power=G.chapter<2;for(const r in W.lamp){W.lamp[r].k=.8;W.lamp[r].on=true}for(const k in G.flags)if(typeof G.flags[k]==='number')Q.eff[k]?.(true);
   away(1e9);G.mode='play';
 }
 export function tickStory(dt){
@@ -328,7 +329,7 @@ export function tickStory(dt){
   if(Q.seal?.visible&&!F('l_ban')){Q.seal.rotation.z+=dt*.15;Q.seal.material.opacity=.55+.25*Math.sin(G.t*2.1)}
   P.skullOn=P.tool==='skull'&&!P.hidden;if(P.skullOn){const p=V3(0,.1,-.25).applyMatrix4(mainHand().g.matrixWorld);point(1,p,3.8,SK,.30+.05*Math.sin(G.t*17)+.04*Math.sin(G.t*29));P.wasS=true}else if(P.wasS){P.wasS=false;point(1,null,1,SK,0)}
   const c=Q.cat;if(c?.g.visible&&W.rooms.gorn.visible){c.mx.update(c.walk?dt*1.2:dt*.0);c.g.children[0].position.y=0;const near=G.head.distanceTo(c.g.position)<3.2&&P.room==='gorn';if(near&&!F('cat')){c.g.rotation.y+=Math.atan2(Math.sin(Math.atan2(G.head.x-c.g.position.x,G.head.z-c.g.position.z)-c.g.rotation.y),Math.cos(Math.atan2(G.head.x-c.g.position.x,G.head.z-c.g.position.z)-c.g.rotation.y))*dt*1.5;if((c.t-=dt)<0){c.t=rnd(9,16);sfx(pick(['meow1','meow2','hiss']),c.g.position.clone().setY(.3),{v:1,ref:2});noise(c.g.position,8,'kater');if(!c.told){c.told=1;after(1.5,()=>say('d_cat',null,{v:.8}))}}}const b=Math.sin(G.t*.6)>-.97;c.e.forEach(e=>e.visible=b)}
-  tickRadio(dt);tickYard(dt);tickFly(dt);tickCard(dt);tickGrab(dt);tickGlint(G.mode==='forest'?[]:Q.items,dt);tickMissions(dt);
+  tickRadio(dt);tickYard(dt);tickFly(dt);tickCard(dt);tickGrab(dt);tickParts(dt);tickDread(dt);tickGlint(G.mode==='forest'?[]:Q.items,dt);tickMissions(dt);
 }
 const SK=new T.Color(1,.45,.15);
 // --- Ablauf
@@ -336,7 +337,7 @@ export function chapterOne(){
   G.hold=true;W.doors.d_bed.locked='bann';for(const r in W.lamp)W.lamp[r].k=.8;W.lamp.bed.k=.65;warp(1.95,3,2.9,.15);
   script(function*(){
     fade(1,.01);P.frozen=true;yield .6;sfx('breath_p',null,{v:.35});yield 1.4;textCard('„Schlaf, Kindlein, schlaf …“','',4);say('y_sing',V3(7.5,4.5,2.5),{v:1.1,ref:3});yield 4.6;fade(0,3.5);yield 2;P.frozen=false;chapterCard(1);yield 5.5;
-    message(G.vr?'Zeig auf etwas und drück den Abzug, um es zu benutzen.':'E: benutzen',5);yield ()=>F('read')||has('doll')||Q.time>70;yield ()=>!G.reading;yield 1;
+    message(G.vr?'Grifftaste: alles anfassen, greifen, öffnen. Abzug: benutzen.\nY: Menü und Einstellungen':'E: benutzen und anfassen. Esc: Menü und Einstellungen',7);yield ()=>F('read')||has('doll')||Q.time>70;yield ()=>!G.reading;yield 1;
     if(!has('doll')){let t=0;yield ()=>has('doll')||(t+=G.dt)>25}
     if(has('doll')){say('d_hello',null,{v:.9});yield 7}
     flick('bed',2.5,1.4);yield 2;const st=V3(7.5,3,5.9);sfx('door_open3',V3(7.5,4,5),{v:1.1,ref:4});yield 1.6;say('d_hide',null,{v:1});message('Versteck dich: Schrank oder Bett!',4);
@@ -354,7 +355,7 @@ export function chapterOne(){
   },'story');
 }
 let yaga;import('./yaga.js').then(m=>yaga=m);
-export function chapterTwo(){G.hold=false;G.chapter=2;W.doors.d_bed.locked=null;W.doors.d_bed.set(1,V3(2.5,3,6),.4);blackout(F('power'));if(!Y.on)Y.back=Math.min(Y.back,60);chapterCard(2);emit('chapter',2);save();after(6,()=>message('Sie hat die Tür offen gelassen.',4))}
+export function chapterTwo(){G.hold=false;G.chapter=2;W.doors.d_bed.locked=null;W.doors.d_bed.set(1,V3(2.5,3,6),.4);blackout(F('power')&&!Q.trip);if(!Y.on)Y.back=Math.min(Y.back,60);chapterCard(2);emit('chapter',2);save();after(6,()=>message('Sie hat die Tür offen gelassen.',4))}
 /** Nach dem Fang: naechste Nacht */
 export function nextNight(){
   const max=G.diff===2?3:5;G.night++;cancel();if(G.night>max){clearSave();emit('lost');return}
@@ -364,13 +365,13 @@ export function nextNight(){
   if(G.chapter<2){G.chapter=2}
   script(function*(){
     if(!forest)warp(1.95,3,2.9,.15);else emit('forestagain');fade(1,.01);yield .8;textCard(`Nacht ${G.night} von ${max}`,pick(DEATH),5);sfx('chime',null,{v:.4});yield 4;P.frozen=false;fade(0,2.5);save();
-    if(!forest){W.doors.d_bed.locked=null;G.hold=false;blackout(F('power'));if(!F('ch2')){G.flags.ch2=1}yield 2;message(G.night===max?'Das ist die letzte Nacht.':'Deine Sachen hat sie dir gelassen. Sie spielt gern.',4)}
+    if(!forest){W.doors.d_bed.locked=null;G.hold=false;blackout(F('power')&&!Q.trip);if(!F('ch2')){G.flags.ch2=1}yield 2;message(G.night===max?'Das ist die letzte Nacht.':'Deine Sachen hat sie dir gelassen. Sie spielt gern.',4)}
   },'story');
 }
 /** Einstieg aus Spielstand */
 export function resumeAt(){
   if(G.chapter<=1){G.chapter=1;chapterOne();return}
-  G.hold=false;away(40);warp(1.95,3,2.9,.15);W.doors.d_bed.set(1,V3(2.5,3,6),2);blackout(F('power'));
+  G.hold=false;away(40);warp(1.95,3,2.9,.15);W.doors.d_bed.set(1,V3(2.5,3,6),2);blackout(F('power')&&!Q.trip);
   if(F('gate')){warp(6,0,28.5,Math.PI)}else if(F('free'))W.doors.front.set(1,V3(7.5,0,9),2);
   fade(1,.01);script(function*(){yield .6;textCard(`Nacht ${G.night}`,'',4);fade(0,2.5);if(F('gate')){yield 1;emit('escape')}},'story');
 }
