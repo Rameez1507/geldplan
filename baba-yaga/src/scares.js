@@ -19,10 +19,13 @@ export function initScares(scene){
   // Erscheinung: zweite Figur, die nur steht und verschwindet
   ghost=new T.Group();const c=cloneSkin(A.glb.yaga.scene);ghost.add(c);scene.add(ghost);ghost.visible=false;skinned(ghost,'yaga',{bright:1.2,shadow:false});goreMat(ghost);gm=new T.AnimationMixer(c);gm.clipAction(A.glb.yaga.animations.find(a=>a.name==='Idle')).play();c.traverse(o=>{if(o.isBone)gb[o.name.replace('Base_Human','').replace(/_\d+$/,'')]=o});eyeGlow(ghost,{bones:gb});
   on('nearmiss',()=>{after(1,()=>sfx('breath_p',null,{v:.4}))});on('behind',()=>ghostBehind());
-  critters(scene);
+  critters(scene);on('spider',()=>dropSpider());
 }
 const showG=(x,y,z,face=true,yaw)=>{ghost.position.set(x,y,z);ghost.rotation.y=face?Math.atan2(G.head.x-x,G.head.z-z):yaw;ghost.userData.room=roomAt(x,z,y+.2);ghost.visible=true;gm.setTime(rnd(2))};
 const hideG=()=>{ghost.visible=false};
+export const scareOK=()=>!ghost.visible;
+/** Sie steht im Schrank */
+export function jack(x,y,z,room){showG(x,y,z);sfx('sting1',null,{v:1});sfx('scream1',V3(x,y+1.6,z),{v:1});P.shake=1.2;rumble('both',1,420);script(function*(){let t=0;while(t<1){t+=G.dt;ghost.rotation.y=Math.atan2(G.head.x-x,G.head.z-z);point(2,V3(x,y+1.7,z).lerp(G.head,.45),2.6,RED,1.3+.6*Math.sin(t*50));yield 0}point(2,null,1,RED,0);hideG();flick(room,1.4,1.6);P.jam=.8},'scare')}
 const far=()=>!Y.on||Y.dist>9;
 const fwd=()=>V3(-Math.sin(G.headYaw),0,-Math.cos(G.headYaw));
 const dotTo=p=>{const d=V3(p.x-G.head.x,0,p.z-G.head.z).normalize();return d.dot(fwd())};
@@ -103,6 +106,6 @@ export function tickScares(dt){
   layer('wind',out?.55:.13);layer('night',out?.4:.03);layer('drone0',ch?.0:P.pos.y<-1?.1:.26);layer('drone1',ch?.05:P.pos.y<-1?.42:near?.3:.04);layer('fire',P.room==='gorn'?.35:P.room==='parilka'?.2:0);
   if((am-=dt)<0){am=rnd(5,14);const p=G.head.clone().add(V3(rnd(-6,6),rnd(-1,3),rnd(-6,6)));const n=P.pos.y<-1?pick(['drip','drip','thump1','rats','scuttle']):out?pick(['owl','crickets','crow','night']):pick(['floorwalk0','floorwalk4','floorwalk6','mwind','rats','thump2','tick','floorwalk2']);sfx(n,p,{v:rnd(.25,.6),r:rnd(.8,1.1),ref:2,occ:n!=='mwind'})}
   if(G.chapter<2||ch||Y.state==='check'||P.dead||P.hidden||G.reading){return}
-  SC.next-=dt*(near?.4:1);if(SC.next<0){SC.next=rnd(38,95)-G.night*3;const c=Object.entries(LIST).filter(([k,e])=>k!==SC.last&&e[1]());let s=c.reduce((a,[,e])=>a+e[0],0);for(let t=0;t<4;t++){let k=Math.random()*s;const x=c.find(([,e])=>(k-=e[0])<0);if(x&&scare(x[0]))break}}
+  SC.next-=dt*(near?.4:1);if(SC.next<0){SC.next=(rnd(38,95)-G.night*3)*[1.9,1,.6][G.set.scares];const c=Object.entries(LIST).filter(([k,e])=>k!==SC.last&&e[1]());let s=c.reduce((a,[,e])=>a+e[0],0);for(let t=0;t<4;t++){let k=Math.random()*s;const x=c.find(([,e])=>(k-=e[0])<0);if(x&&scare(x[0]))break}}
 }
 export const quietScares=()=>{hideG();spid.g.visible=false;spid.on=false;point(2,null,1,COLD,0);flyS?.stop?.();flyS=null;br=''};

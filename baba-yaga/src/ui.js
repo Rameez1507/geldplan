@@ -11,7 +11,7 @@ export class Panel{
     this.m=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map:this.t,transparent:true,depthTest:false,depthWrite:false,fog:false,toneMapped:false}));this.m.renderOrder=50;this.m.visible=false;this.b=[];this.hov=-1;UIP.add(this)}
   draw(f){this.f=f;this.b=[];const{x,c}=this;x.clearRect(0,0,c.width,c.height);f(x,c.width,c.height,this);this.t.needsUpdate=true}
   redraw(){if(this.f)this.draw(this.f)}
-  btn(x,y,w,h,label,fn,o={}){const i=this.b.length,c=this.x,a=this.hov===i;this.b.push({x,y,w,h,fn});
+  btn(x,y,w,h,label,fn,o={}){const i=this.b.length,c=this.x,a=this.hov===i;this.b.push({x,y,w,h,fn,t:label});
     c.fillStyle=a?'rgba(120,16,10,.75)':o.on?'rgba(70,14,10,.6)':'rgba(8,6,5,.55)';c.fillRect(x,y,w,h);c.strokeStyle=a?'#e8c9a0':'rgba(170,130,90,.45)';c.lineWidth=a?3:1.5;c.strokeRect(x,y,w,h);
     c.fillStyle=o.off?'#6d6358':a?'#fff1da':'#d9c6a6';c.font=`${o.s||h*.44}px ${F1}`;c.textAlign=o.left?'left':'center';c.textBaseline='middle';c.fillText(label,o.left?x+h*.35:x+w/2,y+h/2+1);if(o.r){c.textAlign='right';c.fillText(o.r,x+w-h*.35,y+h/2+1)}}
   hit(u){const x=u.x*this.c.width,y=(1-u.y)*this.c.height;return this.b.findIndex(b=>x>=b.x&&x<=b.x+b.w&&y>=b.y&&y<=b.y+b.h)}

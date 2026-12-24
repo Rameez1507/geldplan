@@ -86,7 +86,7 @@ function portraits(W){
     for(let i=0;i<500;i++){x.fillStyle=`rgba(${R()<.5?'0,0,0':'160,135,95'},${q(.03,.14)})`;x.fillRect(q(0,768),q(0,512),q(1,16),q(1,3))}});
   [['corr0',4.1,1.25,5.13,0,0],['bed',4.86,4.2,3.3,-90,1],['kids',13.86,4.2,3.6,-90,0],['corr1',5.1,4.2,5.13,0,1]].forEach(([r,X,Y,Z,a,k])=>{const P=[],N=[],U=[],I=[],A0=a*Math.PI/180,c=Math.cos(A0),s=Math.sin(A0);
     for(const[x0,y0,x1,y1,u0,v0,u1,v1]of[[.094,.043,.403,.657,k?2/3:0,0,k?1:1/3,1],[-.403,.197,-.096,.503,1/3,k?0:.5,2/3,k?.5:1]]){const b=P.length/3;for(const[x,y,u,v]of[[x0,y0,u0,v0],[x1,y0,u1,v0],[x1,y1,u1,v1],[x0,y1,u0,v1]]){P.push(X+x*c-.007*s,Y+y,Z-x*s-.007*c);N.push(s,0,c);U.push(u,v)}I.push(b,b+1,b+2,b,b+2,b+3)}
-    const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(P,3));g.setAttribute('normal',new T.Float32BufferAttribute(N,3));g.setAttribute('uv',new T.Float32BufferAttribute(U,2));g.setIndex(I);g.computeBoundingSphere();W.rooms[r].add(litMesh(g,{map:t,roughness:.5},r))});
+    const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(P,3));g.setAttribute('normal',new T.Float32BufferAttribute(N,3));g.setAttribute('uv',new T.Float32BufferAttribute(U,2));g.setIndex(I);g.computeBoundingSphere();{const o=litMesh(g,{map:t,roughness:.5},r);o.userData.at=[X,Z];o.userData.par=W.rooms[r];((W.over||={})['frame@'+r]||=[]).push(o);W.rooms[r].add(o)}});
 }
 
 // Zifferblaetter und Pendelkaesten

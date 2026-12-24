@@ -5,11 +5,11 @@ import {initWorld,tickWorld,W,blackout,flick} from './world.js';
 import {initAudio,tickAudio,resume,sfx,layer,volume,stopLayers,S} from './audio.js';
 import {TOOLM,initPlayer,tickPlayer,P,inp,warp,lock,unlock,uiOpen,allInteract,rumble,has,hide,unhide,offHand} from './player.js';
 import {initUI,tickUI,UI,Panel,F1,parch,place,fade,message,showNote,closeNote,wrap,say} from './ui.js';
-import {initGrab,LO,grab,toss,release} from './grab.js';import {sideDone} from './missions.js';import * as Yg from './yaga.js';import * as St from './story.js';import * as Sc from './scares.js';import * as Fo from './forest.js';import * as Nav from './nav.js';
+import {initGrab,LO,grab,toss,release} from './grab.js';import {initParts,PT,FL} from './parts.js';import {initDread} from './dread.js';import {sideDone} from './missions.js';import * as Yg from './yaga.js';import * as St from './story.js';import * as Sc from './scares.js';import * as Fo from './forest.js';import * as Nav from './nav.js';
 import {HOWVR,HOWPC,NOTES,PAGES,ITEM} from './text.js';
 const $=s=>document.querySelector(s);const {Y,initYaga,tickYaga}=Yg;
 const QP=new URLSearchParams(location.search);
-try{Object.assign(G.set,JSON.parse(localStorage.getItem('babayaga.set')||'{}'))}catch{}
+try{const o=JSON.parse(localStorage.getItem('babayaga.set')||'{}');if(o.v!==3){delete o.bright;delete o.move;o.v=3}Object.assign(G.set,o)}catch{}
 const saveSet=()=>{try{localStorage.setItem('babayaga.set',JSON.stringify(G.set))}catch{}};
 const ren=new T.WebGLRenderer({canvas:$('canvas'),antialias:false,powerPreference:'high-performance',preserveDrawingBuffer:!!QP.get('shot')});
 ren.toneMapping=T.ACESFilmicToneMapping;ren.toneMappingExposure=1.25;ren.shadowMap.enabled=true;ren.shadowMap.type=T.PCFShadowMap;ren.xr.enabled=true;ren.xr.setReferenceSpaceType('local-floor');ren.info.autoReset=false;
@@ -33,14 +33,22 @@ function drawMenu(x,w,h,p){
     else col([...(s?[[`Fortsetzen (Nacht ${s.night})`,()=>play(s)]]:[]),['Neues Spiel',()=>menu('diff')],['Einstellungen',()=>menu('set')],['Steuerung',()=>menu('how')],['Mitwirkende',()=>{crp=0;menu('cred')}]])}
   else{parch(x,w,h);
     if(page==='diff'){head(x,w,h,'Wie sehr soll es wehtun?');[['Märchen','Sie ist langsamer und hört schlechter. 5 Nächte.'],['Albtraum','So ist es gedacht. 5 Nächte.'],['Keine Gnade','Sie ist schnell und vergisst nichts. 3 Nächte.']].forEach(([l,d],i)=>{p.btn(w*.2,h*(.2+i*.2),w*.6,bh,l,()=>{G.set.diff=i;saveSet();play(null)},{on:G.set.diff===i});x.fillStyle='#9b8463';x.textAlign='center';x.font=`italic ${h*.034}px ${F1}`;x.fillText(d,w/2,h*(.2+i*.2)+bh*1.42)});if(St.load()){x.fillStyle='#b05a40';x.fillText('Ein neues Spiel überschreibt den Spielstand.',w/2,h*.8)}}
-    if(page==='set'){head(x,w,h,'Einstellungen');const s=G.set,L=[['Helligkeit',`${s.bright} von 9`,()=>{s.bright=s.bright%9+1;saveSet();menu('set')}],['Bildqualität',['Schnell','Mittel','Schön'][s.quality],()=>{s.quality=(s.quality+1)%3;saveSet();quality();menu('set')}],['Körnung',s.grain?'An':'Aus',()=>{s.grain=1-s.grain;saveSet();quality();menu('set')}],['Lautstärke',Math.round(s.vol*100)+' %',()=>{s.vol=s.vol>=1?.25:s.vol+.25;volume(s.vol);saveSet();menu('set')}],['Untertitel',s.sub?'An':'Aus',()=>{s.sub=!s.sub;saveSet();menu('set')}],['Drehen (VR)',['30°-Schritte','45°-Schritte','Fließend'][s.turn],()=>cyc(s,'turn',3)],['Im Sitzen spielen',s.seated?'Ja':'Nein',()=>{s.seated=!s.seated;saveSet();menu('set')}],['Tunnelblick beim Gehen',s.comfort?'An':'Aus',()=>{s.comfort=!s.comfort;saveSet();menu('set')}],['Werkzeughand',s.left?'Links':'Rechts',()=>{s.left=!s.left;saveSet();menu('set')}],['Vibration',s.rumble?'An':'Aus',()=>{s.rumble=!s.rumble;saveSet();menu('set')}],['Sie hört dein Mikrofon',s.mic?'An':'Aus',()=>{s.mic=!s.mic;mic(s.mic);menu('set')}]];
-      L.forEach(([a,b,f],i)=>p.btn(w*.1+(i%2)*w*.41,h*(.16+(i/2|0)*.112),w*.39,h*.094,a,f,{left:1,r:b,s:h*.036}));x.fillStyle='#8d7757';x.font=`italic ${h*.028}px ${F1}`;x.textAlign='center';x.fillText('Das Mikrofon wird nur auf dem Gerät ausgewertet: Lärm im Versteck verrät dich.',w/2,h*.85);const g=2**((s.bright-5)*.33);x.textAlign='left';x.fillStyle='#8d7757';for(let i=0;i<5;i++){const c=Math.min(255,255*(.02+.05*i)**(1/(1.28*g**.35))|0);x.fillStyle=`rgb(${c},${c*.93|0},${c*.8|0})`;x.fillRect(w*(.53+i*.075),h*.725,w*.07,h*.075)}}
+    if(page==='set'){head(x,w,h,'Einstellungen');const s=G.set,N=['Bild','Spiel','Komfort','Ton'];N.forEach((n,i)=>p.btn(w*(.08+i*.213),h*.155,w*.2,h*.075,n,()=>{tab=i;menu('set')},{on:tab===i,s:h*.038}));
+      const ap=()=>{saveSet();quality();volume(s.vol)},pc=v=>Math.round(v*100)+' %',yn=['Aus','An'];
+      // [Name, Schluessel, Anzahl oder Liste, Anzeige]
+      const R=[[['Helligkeit','bright',[1,2,3,4,5,6,7,8,9],v=>v+' von 9'],['Dunkelheit','dark',3,['Stockfinster','Düster','Erkennbar']],['Taschenlampe','lamp',3,['Schwach','Normal','Stark']],['Bildqualität','quality',3,['Schnell','Mittel','Schön']],['Körnung','grain',2,yn]],
+        [['Schwierigkeit','diff',3,['Märchen','Albtraum','Keine Gnade']],['Schreckmomente','scares',3,['Selten','Normal','Oft']],['Greifen','sticky',2,['Taste halten','Einmal drücken']],['Gehtempo','move',3,['Langsam','Normal','Schnell']],['Beschriftungen','hints',2,yn],['Untertitel','sub',[false,true],v=>v?'An':'Aus']],
+        [['Haltung','seated',[false,true],v=>v?'Sitzen':'Stehen'],['Körpergröße','hgt',[-4,-3,-2,-1,0,1,2,3,4],v=>v?(v>0?'+':'−')+Math.abs(v*5)+' cm':'Normal'],['Drehen','turn',3,['30°-Schritte','45°-Schritte','Fließend']],['Tunnelblick beim Gehen','comfort',[false,true],v=>v?'An':'Aus'],['Werkzeughand','left',[false,true],v=>v?'Links':'Rechts'],['Vibration','rumble',[false,true],v=>v?'An':'Aus']],
+        [['Lautstärke','vol',[0,.1,.25,.4,.55,.7,.85,1],pc],['Sie hört dein Mikrofon','mic',[false,true],v=>v?'An':'Aus']]][tab];
+      R.forEach(([n,k,L,f],i)=>{const o=Array.isArray(L)?L:[...Array(L).keys()],y=h*(.265+i*.093);let c=o.indexOf(s[k]);if(c<0)c=o.reduce((b,q,j)=>Math.abs(q-s[k])<Math.abs(o[b]-s[k])?j:b,0);const go=d=>()=>{const q=o.length===2?1-c:clamp(c+d,0,o.length-1);s[k]=o[q];if(k==='mic')mic(s.mic);if(k==='diff'&&inG)G.diff=s.diff;ap();menu('set')};
+        x.fillStyle='#d9c6a6';x.textAlign='left';x.textBaseline='middle';x.font=`${h*.038}px ${F1}`;x.fillText(n,w*.09,y+h*.038);p.btn(w*.5,y,w*.075,h*.076,'−',go(-1),{s:h*.055});p.btn(w*.835,y,w*.075,h*.076,'+',go(1),{s:h*.055});x.fillStyle='#f0dfbf';x.textAlign='center';x.font=`${h*.038}px ${F1}`;x.fillText(typeof f==='function'?f(o[c]):f[c],w*.705,y+h*.038)});
+      x.fillStyle='#8d7757';x.font=`italic ${h*.028}px ${F1}`;x.textAlign='center';x.fillText(['Alles wirkt sofort. Schau am Menü vorbei ins Zimmer und stell es passend ein.','Einmal drücken: Ding bleibt in der Hand, bis du die Taste erneut drückst.','Körpergröße: falls der Boden zu hoch oder zu tief wirkt.','Das Mikrofon wird nur auf dem Gerät ausgewertet: Lärm im Versteck verrät dich.'][tab],w/2,h*.85)}
     if(page==='how'){head(x,w,h,'Steuerung');x.fillStyle='#d9c6a6';x.textAlign='left';x.font=`${h*.038}px ${F1}`;let y=h*.17;for(const l of wrap(x,G.vr?HOWVR:HOWPC,w*.84)){x.fillText(l,w*.08,y);y+=h*.054}}
     if(page==='tasks'){head(x,w,h,'Aufgaben');x.textAlign='left';let y=h*.2;for(const[d,t]of St.tasks()){x.font=`${h*.04}px ${F1}`;x.fillStyle=d?'#6f6147':'#e2cfab';x.fillText((d?'✓  ':'·  ')+t,w*.12,y);y+=h*.068}x.fillStyle='#8d7757';x.fillText(`Nebenaufgaben geschafft: ${sideDone()} von 5`,w*.12,h*.84)}
     if(page==='cred'){head(x,w,h,'Mitwirkende');const C=CR.length?CR:['Lädt …'];x.fillStyle='#cdb896';x.textAlign='left';x.font=`${h*.0265}px ${F1}`;const per=22;C.slice(crp*per,crp*per+per).forEach((l,i)=>{let s=l;while(x.measureText(s).width>w*.86)s=s.slice(0,-2);x.fillText(s,w*.07,h*(.155+i*.032))});const n=Math.ceil(C.length/per);p.btn(w*.07,h*.88,w*.2,h*.075,'Zurückblättern',()=>{crp=(crp+n-1)%n;menu('cred')},{s:h*.032});p.btn(w*.73,h*.88,w*.2,h*.075,`Weiter (${crp+1}/${n})`,()=>{crp=(crp+1)%n;menu('cred')},{s:h*.032})}
     p.btn(w*.36,h*.88,w*.28,h*.075,'Zurück',()=>menu('main'),{s:h*.036})}
 }
-let crp=0,CR=[];
+let crp=0,CR=[],tab=0;
 async function credits(){const c=await(await fetch('data/credits.json')).json();CR=['Nach russischen Märchen: Baba Jaga, Wassilissa die Schöne, Kater Bajun.','','3D-Modelle (Sketchfab, Lizenz CC BY 4.0, bearbeitet: verkleinert, neu texturiert):',...c.models.map(m=>`${m[0]}, ${m[1]}, ${m[3].replace('https://sketchfab.com/3d-models/','skfb ')}`),'','Geräusche (Freesound über FSD50K, bearbeitet):',...c.sounds.map(s=>`${s[0]}, ${s[1]}, ${s[2]}`),'','Stimmen: Piper, „natasha“ (CC BY 4.0) und „dmitri“ (CC0), verfremdet','Texturen: ambientCG (CC0) und eigene','Technik: three.js (MIT)']}
 // --- Tasche
 function bag(){
@@ -51,7 +59,7 @@ function bag(){
     x.textAlign='left';y=h*.18;x.font=`${h*.034}px ${F1}`;for(const[dn,t]of St.tasks())for(const[i,l]of wrap(x,t,w*.37).entries()){x.fillStyle=dn?'#6f6147':'#e2cfab';x.fillText((i?'   ':dn?'✓ ':'· ')+l,w*.55,y);y+=h*.05}
     x.fillStyle='#9b8463';x.fillText(`Nacht ${G.night}   Seiten ${P.pages}/7`+(has('flashlight')?`   Batterie ${Math.round(P.bat*100)} %`:''),w*.05,h*.83);
     const nb=[...St.Q.notes.map(n=>[NOTES[n][0],NOTES[n][1]]),...Array.from({length:P.pages},(_,i)=>[`Tagebuch, Seite ${i+1} von 7`,PAGES[i]])];if(nb.length)p.btn(w*.55,h*.8,w*.4,h*.075,`Zettel lesen (${nb.length})`,()=>{UI.bag.m.visible=false;G.reading=false;let i=nb.length-1;const go=()=>showNote(nb[i][0],nb[i][1],{btn:i?'Nächster':'Weglegen',cb:()=>{if(i-->0)go();else if(!G.vr)lock()}});go()},{s:h*.036});
-    p.btn(w*.35,h*.9,w*.3,h*.07,'Schließen',()=>bag(),{s:h*.036})});place(UI.bag,G.vr?.75:.72,-.08);
+    p.btn(w*.045,h*.9,w*.27,h*.07,'Einstellungen',()=>{UI.bag.m.visible=false;G.reading=false;pause(true);menu('set')},{s:h*.036});p.btn(w*.365,h*.9,w*.27,h*.07,'Püppchen fragen',()=>{bag();St.hint()},{s:h*.036});p.btn(w*.685,h*.9,w*.27,h*.07,'Schließen',()=>bag(),{s:h*.036})});place(UI.bag,G.vr?.75:.72,-.08);
 }
 // --- Spielzustand
 function pause(v){if(G.mode==='menu'||G.paused===v)return;G.paused=v;if(v){UI.sub.m.visible=UI.msg.m.visible=false;St.hideCard();UI.bag.m.visible=false;UI.note.m.visible=false;if(G.reading){G.reading=false}if(St.Q.safeP)St.Q.safeP.m.visible=false;menu('main');place(UI.menu,1.45,-.02);if(!G.vr)unlock()}else{UI.menu.m.visible=false;if(!G.vr)lock()}}
@@ -99,11 +107,9 @@ export function step(dt){
     St.tickStory(dt);if(G.mode!=='forest')Sc.tickScares(dt);tickScripts(dt);
     UI.fu.v.value=damp(UI.fu.v.value,Math.max(Y.hk*.55||0,P.low?.12:0,G.vr&&G.set.comfort&&P.speed>.4?(P.running?.75:.5):0,P.hidden?.3:0),6,dt);U.uSat.value=damp(U.uSat.value,Y.state==='chase'?.45:.74,1.5,dt);
   }else if(G.mode==='menu'){menuTick(dt);tickScripts(dt);UI.fu.v.value=0}
-  if(G.vr&&play){const s=ren.xr.getSession()?.inputSources;const m=s&&[...s].some(i=>i.handedness==='left'&&i.gamepad?.buttons[5]?.pressed&&i.gamepad?.buttons[4]?.pressed);if(m&&!mb){mb=true;pause(!G.paused)}else if(!m)mb=false}
   inp.flash=inp.hint=inp.bag=inp.reload=inp.tool=false;inp.next=0;
   tickWorld(dt,G.head);tickUI(dt);tickAudio(dt,cam);
 }
-let mb=false;
 function forestYaga(dt){if(P.dead){Yg.pose(dt);return}const k=Fo.FO.hold>0||Fo.FO.t<2.5;Yg.setAnim?.(k?'Idle':'Run',1.15);layer('chase',.55);layer('wind',.5);Yg.pose(dt)}
 // --- Start
 // Als App gestartet: VR sofort anfordern, solange der Start als Tippen zaehlt, und im Headset laden
@@ -130,13 +136,13 @@ async function boot(){
   const a=initAudio();volume(G.set.vol);const TIP=['Sie hört besser, als sie sieht.','Geh in die Hocke, wenn sie nah ist.','Nie zweimal derselbe Schrank.','Türen, die du offen lässt, verraten dich.','Kopfhörer machen es schlimmer. Also besser.'];let ti=0;const tt=setInterval(()=>{$('#tip').textContent=TIP[++ti%TIP.length]},3200);$('#tip').textContent=TIP[0];
   await loadAll(a,p=>{loadP=p;$('#bar i').style.width=p*100+'%';$('#pc').textContent=Math.round(p*100)+' %'});
   $('#pc').textContent='Haus wird gebaut …';await new Promise(r=>setTimeout(r,30));
-  initMats();initWorld(scene);initUI(scene,cam);initPlayer(ren,scene,cam);initYaga(scene);St.toolMeshes();initGrab(scene);Sc.initScares(scene);Fo.initForest();quality();credits();
+  initMats();initWorld(scene);initUI(scene,cam);initPlayer(ren,scene,cam);initYaga(scene);St.toolMeshes();initGrab(scene);await initParts();initDread();Sc.initScares(scene);Fo.initForest();quality();credits();
   const fig=new T.Group();menuL=fig;fig.userData.g=glowSprite(0xff8a3a,1.9,.25);fig.userData.g.position.set(9.2,1.5,11.2);fig.add(fig.userData.g);const cv=document.createElement('canvas');cv.width=64;cv.height=96;const c=cv.getContext('2d');c.fillStyle='#000';c.beginPath();c.ellipse(32,30,11,15,0,0,7);c.fill();c.beginPath();c.moveTo(6,96);c.quadraticCurveTo(10,44,32,42);c.quadraticCurveTo(54,44,58,96);c.fill();const sil=new T.Sprite(new T.SpriteMaterial({map:new T.CanvasTexture(cv),fog:false}));sil.scale.set(.42,.72,1);sil.position.set(9.2,1.45,11.28);fig.add(sil);scene.add(fig);
   toMenu();ren.compile(scene,cam);ren.setAnimationLoop(loop);clearInterval(tt);
   $('#load').hidden=true;$('#go').hidden=false;const ok=await navigator.xr?.isSessionSupported?.('immersive-vr').catch(()=>false);$('#vr').hidden=!ok;$('#novr').hidden=!!ok;if(ok)$('#vr').focus();
   $('#vr').onclick=()=>{resume();vrStart()};$('#pcb').onclick=()=>{resume();$('#over').hidden=true;sfx('swell',null,{v:.4})};
   window.ready=true;if(pre)vrStart();
 }
-window.BY={G,P,W,Y,Q:St.Q,St,Sc,Fo,Yg,Nav,A,U,S,UI,scene,cam,ren,T,LO,grab,toss,release,step,play,pause,menu,bag,inp,warp,hide,unhide,script,after,allInteract,toMenu,vrStart,lock,fade,quality,blackout,flick,emit,on};
+window.BY={PT,FL,G,P,W,Y,Q:St.Q,St,Sc,Fo,Yg,Nav,A,U,S,UI,scene,cam,ren,T,LO,grab,toss,release,step,play,pause,menu,bag,inp,warp,hide,unhide,script,after,allInteract,toMenu,vrStart,lock,fade,quality,blackout,flick,emit,on};
 preVR();if(APP||'serviceWorker' in navigator)navigator.serviceWorker?.register('sw.js').catch(()=>{});
 boot().catch(e=>{console.error(e);$('#pc').textContent='Fehler beim Laden: '+e.message});

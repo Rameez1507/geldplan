@@ -62,7 +62,9 @@ function follow(sp,dt){
   if(!Y.path)return true;const w=Y.path[Y.i];if(!w){Y.path=null;Y.then?.();return true}
   if(Y.doorT>0){Y.doorT-=dt;anim('Idle',.2);return false}
   for(const d of W.doorList){if(d.solid&&Math.abs(d.y-Y.pos.y)<1&&d.open<.4){const dx=d.pos.x-Y.pos.x,dz=d.pos.z-Y.pos.z,l=Math.hypot(dx,dz);if(l<1.0){const u=Math.hypot(w.x-Y.pos.x,w.z-Y.pos.z)||1;const nx=(w.x-Y.pos.x)/u,nz=(w.z-Y.pos.z)/u;const across=d.ax==='z'?(Y.pos.z-d.ln)*(w.z-d.ln)<0||Math.abs(nz)>.5&&dz*nz>0&&Math.abs(dx)<.6:(Y.pos.x-d.ln)*(w.x-d.ln)<0||Math.abs(nx)>.5&&dx*nx>0&&Math.abs(dz)<.6;
-      if(across&&d.to<.45){const f=Y.state==='chase';if(f)sfx('pound',d.pos,{v:1});d.set(1,Y.pos,f?2.6:Y.state==='patrol'?.55:.9);d.byHer=true;Y.doorT=f?1.15:.85;return false}
+      if(across&&d.to<.45&&W.barred?.(d)&&(d.hp??=[4,7,9][2-G.diff]+2)>0){ // verrammelt: erst wirft sie sich dagegen
+        const r=rnd(.8,1.4);d.hp-=r;Y.doorT=r;sfx('pound',d.pos,{v:1.2,ref:3.5,r:rnd(.8,1)});if(Math.random()<.3)voice(pick(['door','come','bones']));P.shake=Math.max(P.shake,Y.dist<5?.25:0);if(Y.dist<5)rumble('both',.5,90);emit('bang',d);return false}
+      if(across&&d.to<.45){const br=W.barred?.(d);d.hp=undefined;if(br){sfx('crack',d.pos,{v:1.2,ref:3});W.shove?.(br,Y.pos)}const f=Y.state==='chase';if(f)sfx('pound',d.pos,{v:1});d.set(1,Y.pos,f?2.6:Y.state==='patrol'?.55:.9);d.byHer=true;Y.doorT=f?1.15:.85;return false}
       if(across){Y.doorT=.12;return false}}}}
   const at=speedTo(w,sp,dt);anim(sp>2?'Run':'Walk',.25,sp>2?sp/3.0:sp/1.05);Y.speed=sp;
   Y.stuck=(Y.stuck||0)+dt;if(at){Y.i++;Y.stuck=0}else if(Y.stuck>7){Y.pos.set(w.x,w.y??floorY(w.x,w.z,Y.pos.y),w.z);Y.stuck=0}
@@ -77,7 +79,7 @@ function nextRoom(){
 /** Kontrolle eines Verstecks. Nah dran, schnueffeln, vielleicht zugreifen */
 function checkHide(id,sure){
   const h=A.level.hides[id];set('check');Y.chk=id;Y.sus=sure?2:0;
-  goTo({x:h[5],y:lvY(h),z:h[6]},()=>{Y.sub='sniff';Y.t=0;Y.face=Math.atan2(h[1]-h[5],h[3]-h[6]);sfx('sniff',Y.pos.clone().setY(Y.pos.y+1.5),{v:1,ref:2.2,follow:bones.Head});if(sure)voice(pick(['hide','smell']),true);else if(Math.random()<.5)voice(pick(['hide','where','come','lost']))});
+  goTo({x:h[5],y:lvY(h),z:h[6]},()=>{Y.sub='sniff';Y.t=0;Y.face=Math.atan2(h[1]-h[5],h[3]-h[6]);P.held=0;emit('sniffs',id);sfx('sniff',Y.pos.clone().setY(Y.pos.y+1.5),{v:1,ref:2.2,follow:bones.Head});if(sure)voice(pick(['hide','smell']),true);else if(Math.random()<.5)voice(pick(['hide','where','come','lost']))});
 }
 const lvY=h=>LV[lvOf(floorY(h[1],h[3],h[2]))];
 const hidesIn=r=>Object.keys(A.level.hides).filter(k=>A.level.hides[k][0]===r);
@@ -123,7 +125,7 @@ function check(dt,d){
   const me=P.hidden&&P.hidden.id===Y.chk;if(me){Y.sus+=Math.max(0,P.hidden.mv-.28)*dt*(.8+G.diff*.35);if(P.lightOn)Y.sus+=dt*2;flick(P.room,.3)}
   if(me&&Y.sus>=2&&Y.t>.6||me&&Y.sus>.95){caught(true);return}
   if(Y.t>rnd(3.6,4)+G.diff*.8){Y.lean=0;
-    if(me){const u=Y.used[Y.chk]||1;if(Math.random()<d.pull*(.5+.45*Math.min(3,u-1))){caught(true);return}emit('nearmiss')}
+    if(me){const u=Y.used[Y.chk]||1;if(Math.random()<d.pull*(.5+.45*Math.min(3,u-1))*(P.held>1.5?.3:1)){caught(true);return}emit('nearmiss')}
     if(Y.after==='search'){Y.after=null;const pl=Y.plan;set('search');Y.plan=pl;Y.wait=.2}else{set('patrol');Y.wait=.3}Y.didChk=true}
 }
 export function startChase(){

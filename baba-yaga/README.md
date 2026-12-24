@@ -18,6 +18,8 @@ VR braucht HTTPS oder `localhost`.
 | `src/yaga.js` | Baba Jaga: Sehen, Hören, Suchen, Jagen |
 | `src/nav.js` | Wände, Böden, Wegfindung, Schallwege |
 | `src/grab.js` | Dinge greifen, tragen, werfen, zerbrechen; Türen von Hand ziehen; Laternen |
+| `src/parts.js` | jedes Teil im Haus einzeln anfassen; Schränke, Schubladen, Truhen, Vorhänge, Fenster (Liste: `data/parts.json` aus `tools/parts.py`) |
+| `src/dread.js` | Angst, Glöckchenschnüre, wandernde Puppe, Stromausfall, Schrift an der Wand |
 | `src/missions.js` | fünf Nebenaufgaben |
 | `src/rustic.js` | Brettertüren, Balken, Leisten, Flecken, Ahnenbilder, Zifferblätter |
 | `src/gore.js` | Gesicht, Augen und Blut der Baba Jaga |

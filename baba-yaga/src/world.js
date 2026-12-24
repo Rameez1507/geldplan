@@ -117,9 +117,9 @@ export function visRooms(eye,yaw=null){
 let vt=0,vy=0;
 export function tickWorld(dt,eye){
   U.uT.value=G.t%1000;
-  U.uBri.value=1/(1.28*2**((G.set.bright-5)*.13));{const b=(G.set.bright-5)*.33;const lit=W.power&&W.lamp[W.here]?.v>.3||W.out;W.eye=damp(W.eye??1,lit?1:1.75,lit?2:.35,dt);const k=2**b*W.eye;U.uBase.value.setRGB(.13*k,.142*k,.17*k)}
+  U.uBri.value=1/(1.14*2**((G.set.bright-5)*.14));{const b=(G.set.bright-5)*.42+[-1.6,0,1.3][G.set.dark];const lit=W.power&&W.lamp[W.here]?.v>.3||W.out;W.eye=damp(W.eye??1,lit?1:1.55,lit?2:.22,dt);const k=2**b*W.eye;U.uBase.value.setRGB(.05*k,.056*k,.072*k)}
   for(const d of W.doorList){d.tick(dt);d.m.userData.room=W.here===d.a||W.here===d.b?(W.here==='yard'?'yard':W.here):d.a==='yard'?d.b:d.a}
-  for(const r in W.lamp){const l=W.lamp[r],v=U.uRL.value[roomId(r)];let t=W.power&&l.on&&l.has?l.k:0;
+  for(const r in W.lamp){const l=W.lamp[r],v=U.uRL.value[roomId(r)];let t=W.power&&l.on&&l.has&&!l.dead?l.k:0;
     if(l.bad>0){l.bad-=dt;l.q-=dt;if(l.q<0){l.q=rnd(.03,.16);l.n=Math.random()<.5*(l.k2||1)?rnd(.0,.25):rnd(.6,1.15);if(l.n<.2&&W.vis.has(r)&&Math.random()<.4){const p=A.level.lamps.find(x=>x[0]===r);if(p)sfx('zap',V3(p[1],p[2],p[3]),{v:.25,r:rnd(.8,1.3)})}}t*=l.n??1}
     else if(t>0)t*=.93+.05*Math.sin(G.t*37+l.q)+.03*Math.sin(G.t*13.7+l.q*3)-(Math.sin(G.t*.9+l.q*5)>.985?.35:0);
     l.v=t;v.x=t;const f=W.fire[r];v.y=f.k*(.82+.12*Math.sin(G.t*8.1+f.q)+.09*Math.sin(G.t*13.3+f.q*2)+.06*Math.sin(G.t*23+f.q*5))}
