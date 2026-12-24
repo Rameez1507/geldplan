@@ -105,8 +105,21 @@ export function step(dt){
 let mb=false;
 function forestYaga(dt){if(P.dead){Yg.pose(dt);return}const k=Fo.FO.hold>0||Fo.FO.t<2.5;Yg.setAnim?.(k?'Idle':'Run',1.15);layer('chase',.55);layer('wind',.5);Yg.pose(dt)}
 // --- Start
+// Als App gestartet: VR sofort anfordern, solange der Start als Tippen zaehlt, und im Headset laden
+const APP=new URLSearchParams(location.search).has('app')||matchMedia('(display-mode: standalone),(display-mode: fullscreen)').matches;
+let pre=null,loadP=0;
+async function openXR(){const s=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor','bounded-floor']});ren.xr.setFramebufferScaleFactor([.7,.82,1][G.set.quality]);await ren.xr.setSession(s);ren.xr.setFoveation?.(1);try{if(s.supportedFrameRates?.includes?.(72))await s.updateTargetFrameRate(72)}catch{}
+  s.addEventListener('selectstart',()=>resume());return s}
+async function preVR(){
+  if(!APP||!navigator.xr)return;try{if(!await navigator.xr.isSessionSupported('immersive-vr'))return;const s=await openXR();pre=s;s.addEventListener('end',()=>{if(pre===s)pre=null})}catch(e){console.warn('VR-Start erst per Knopf:',e.message);return}
+  if(window.ready)return;
+  const sc=new T.Scene(),cm=new T.PerspectiveCamera(),cv=document.createElement('canvas');cv.width=1024;cv.height=512;const x=cv.getContext('2d'),tx=new T.CanvasTexture(cv);tx.colorSpace=T.SRGBColorSpace;
+  const m=new T.Mesh(new T.PlaneGeometry(1.8,.9),new T.MeshBasicMaterial({map:tx,transparent:true,toneMapped:false}));sc.add(m);let l=-1,set=0;
+  ren.setAnimationLoop(()=>{const q=Math.round(loadP*100);if(q!==l){l=q;x.clearRect(0,0,1024,512);x.textAlign='center';x.fillStyle='#e6d3b2';x.shadowColor='#c01808';x.shadowBlur=34;x.font='130px "Noto Serif",Georgia,serif';x.fillText('БАБА-ЯГА',512,220);x.shadowBlur=0;x.fillStyle='#2a1d14';x.fillRect(262,320,500,6);x.fillStyle='#b3301a';x.fillRect(262,320,5*q,6);x.fillStyle='#a98c66';x.font='34px "Noto Serif",Georgia,serif';x.fillText(q<100?q+' %':'Haus wird gebaut …',512,390);tx.needsUpdate=true}
+    ren.render(sc,cm);if(set<20){set++;const c=ren.xr.getCamera();c.getWorldPosition(m.position);const d=c.getWorldDirection(new T.Vector3()).setY(0).normalize();m.position.addScaledVector(d,2);m.rotation.y=Math.atan2(-d.x,-d.z)}});
+}
 async function vrStart(){
-  try{const s=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor','bounded-floor']});ren.xr.setFramebufferScaleFactor([.7,.82,1][G.set.quality]);await ren.xr.setSession(s);ren.xr.setFoveation?.(1);try{if(s.supportedFrameRates?.includes?.(72))await s.updateTargetFrameRate(72)}catch{}
+  try{const s=pre||await openXR();pre=null;
     G.vr=true;P.hideHands=false;$('#over').hidden=true;resume();if(G.mode==='menu')setTimeout(()=>{Q0();menu('main')},400);else setTimeout(()=>{warp(P.pos.x,P.pos.y,P.pos.z);if(G.paused)place(UI.menu,1.45,-.02)},400);
     s.addEventListener('visibilitychange',()=>{if(s.visibilityState!=='visible'&&G.mode!=='menu'&&!G.paused)pause(true)});
     s.addEventListener('end',()=>{G.vr=false;size();cam.fov=72;cam.position.set(0,1.62,0);cam.updateProjectionMatrix();$('#over').hidden=false;if(G.mode!=='menu'){G.paused=false;pause(true)}else P.hideHands=true;const h=P.hands;h.left.on=h.right.on=true;warp(P.pos.x,P.pos.y,P.pos.z)})}
@@ -114,14 +127,15 @@ async function vrStart(){
 }
 async function boot(){
   const a=initAudio();volume(G.set.vol);const TIP=['Sie hört besser, als sie sieht.','Geh in die Hocke, wenn sie nah ist.','Nie zweimal derselbe Schrank.','Türen, die du offen lässt, verraten dich.','Kopfhörer machen es schlimmer. Also besser.'];let ti=0;const tt=setInterval(()=>{$('#tip').textContent=TIP[++ti%TIP.length]},3200);$('#tip').textContent=TIP[0];
-  await loadAll(a,p=>{$('#bar i').style.width=p*100+'%';$('#pc').textContent=Math.round(p*100)+' %'});
+  await loadAll(a,p=>{loadP=p;$('#bar i').style.width=p*100+'%';$('#pc').textContent=Math.round(p*100)+' %'});
   $('#pc').textContent='Haus wird gebaut …';await new Promise(r=>setTimeout(r,30));
   initMats();initWorld(scene);initUI(scene,cam);initPlayer(ren,scene,cam);initYaga(scene);St.toolMeshes();Sc.initScares(scene);Fo.initForest();quality();credits();
   const fig=new T.Group();menuL=fig;fig.userData.g=glowSprite(0xff8a3a,1.9,.25);fig.userData.g.position.set(9.2,1.5,11.2);fig.add(fig.userData.g);const cv=document.createElement('canvas');cv.width=64;cv.height=96;const c=cv.getContext('2d');c.fillStyle='#000';c.beginPath();c.ellipse(32,30,11,15,0,0,7);c.fill();c.beginPath();c.moveTo(6,96);c.quadraticCurveTo(10,44,32,42);c.quadraticCurveTo(54,44,58,96);c.fill();const sil=new T.Sprite(new T.SpriteMaterial({map:new T.CanvasTexture(cv),fog:false}));sil.scale.set(.42,.72,1);sil.position.set(9.2,1.45,11.28);fig.add(sil);scene.add(fig);
   toMenu();ren.compile(scene,cam);ren.setAnimationLoop(loop);clearInterval(tt);
   $('#load').hidden=true;$('#go').hidden=false;const ok=await navigator.xr?.isSessionSupported?.('immersive-vr').catch(()=>false);$('#vr').hidden=!ok;$('#novr').hidden=!!ok;if(ok)$('#vr').focus();
   $('#vr').onclick=()=>{resume();vrStart()};$('#pcb').onclick=()=>{resume();$('#over').hidden=true;sfx('swell',null,{v:.4})};
-  window.ready=true;
+  window.ready=true;if(pre)vrStart();
 }
 window.BY={G,P,W,Y,Q:St.Q,St,Sc,Fo,Yg,Nav,A,U,S,UI,scene,cam,ren,T,step,play,pause,menu,bag,inp,warp,hide,unhide,script,after,allInteract,toMenu,vrStart,lock,fade,quality,blackout,flick,emit,on};
+preVR();if(APP||'serviceWorker' in navigator)navigator.serviceWorker?.register('sw.js').catch(()=>{});
 boot().catch(e=>{console.error(e);$('#pc').textContent='Fehler beim Laden: '+e.message});

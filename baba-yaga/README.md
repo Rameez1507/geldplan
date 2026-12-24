@@ -28,3 +28,6 @@ Der Grundriss steht in `tools/layout.py`. Wer ihn ändert, muss das Licht neu ba
 
 ## Rechte
 Modelle, Geräusche und Stimmen Dritter stehen mit Urheber und Lizenz in `data/credits.json` und im Spiel unter „Mitwirkende“. Das Dorf, die Figuren und die Lieder stammen aus russischen Volksmärchen.
+
+## Quest-App (APK)
+Die App ist ein mit `@meta-quest/bubblewrap-cli` verpackter Start dieser Seite (Paket `io.github.rameez1507.babayaga`, Modus `immersive`). Spielupdates kommen über die Webseite, eine neue APK ist dafür nicht nötig. Horizon OS startet sie nur, wenn `https://rameez1507.github.io/.well-known/assetlinks.json` den Fingerabdruck des Signaturschlüssels nennt. Der Schlüssel gehört nicht ins Repository.
