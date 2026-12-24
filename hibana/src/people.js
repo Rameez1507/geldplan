@@ -1,7 +1,7 @@
 // Menschen: Figuren aus der Microsoft-Rocketbox-Bibliothek (MIT) mit aufgenommenen Bewegungen.
 // Jede Person hat ein eigenes Skelett; alle Knochen liegen in einer gemeinsamen Textur, gleiche Figuren teilen sich einen Zeichenaufruf.
 import {T,G,V3,clamp,lerp,damp,angDiff,rnd,pick,rng} from './core.js';
-import {U,LAMP,HH,LAYERS as L} from './gfx.js';
+import {U,LAMP,LAMPU,HH,LAYERS as L} from './gfx.js';
 import {floorAt} from './map.js';
 import {KTX2Loader} from '../vendor/addons/loaders/KTX2Loader.js';
 const ROWS=56,BMAX=82,TW=BMAX*3;const data=new Float32Array(TW*ROWS*4),tex=new T.DataTexture(data,TW,ROWS,T.RGBAFormat,T.FloatType);tex.needsUpdate=true;
@@ -42,9 +42,9 @@ void skin(inout vec3 p,inout vec3 n){p/=12000.;mat4 m=bone(ji.x)*jw.x+bone(ji.y)
 float a=sw.x*sw.x;vec3 h=w.xyz+vec3(sin(uT*2.3+p0.y*19.+p0.x*31.),0.,cos(uT*1.9+p0.y*23.+p0.z*27.))*(.006+.05*w.w);p+=h*a*vec3(1.,.55,1.);p.y+=dot(h.xz,h.xz)*a*2.2;
 vec3 c=w.xyz*.75+vec3(sin(uT*5.1+p0.y*9.+p0.x*14.),0.,cos(uT*4.3+p0.x*11.))*(.004+.05*w.w);p+=c*sw.y*vec3(1.,.25,1.);}`;
 function skinMat(col,nrm,c){const m=new T.MeshStandardMaterial({map:col,normalMap:nrm,roughness:1,metalness:0,envMapIntensity:.55,alphaTest:.42,alphaToCoverage:true,side:T.DoubleSide});m.normalScale.set(1.15,1.15);
-  m.onBeforeCompile=s=>{Object.assign(s.uniforms,{uBones:{value:tex},uT:U.t,uNight:U.night,uWet:U.wet,uTex:U.tex,uNrm:U.nrm});
+  m.onBeforeCompile=s=>{Object.assign(s.uniforms,{uBones:{value:tex},uT:U.t,uNight:U.night,uWet:U.wet,uTex:U.tex,uNrm:U.nrm,uLM:U.lm,uLO:U.lo});
     s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\n'+SK_HEAD+'varying vec3 vW;').replace('#include <beginnormal_vertex>','vec3 pp=position,objectNormal=normal;skin(pp,objectNormal);vSeed=row.y;').replace('#include <begin_vertex>','vec3 transformed=pp;').replace('#include <project_vertex>','#include <project_vertex>\nvW=transformed;');
-    s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nprecision highp sampler2DArray;uniform sampler2DArray uTex,uNrm;uniform float uNight,uT,uWet;varying vec3 vW;varying float vSeed;float gPud=0.;'+HH+`float vn2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hh(vec3(i,1.)),hh(vec3(i+vec2(1,0),1.)),f.x),mix(hh(vec3(i+vec2(0,1),1.)),hh(vec3(i+1.,1.)),f.x),f.y);}`)
+    s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nprecision highp sampler2DArray;uniform sampler2DArray uTex,uNrm;uniform float uNight,uT,uWet;varying vec3 vW;varying float vSeed;float gPud=0.;'+LAMPU+HH+`float vn2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hh(vec3(i,1.)),hh(vec3(i+vec2(1,0),1.)),f.x),mix(hh(vec3(i+vec2(0,1),1.)),hh(vec3(i+1.,1.)),f.x),f.y);}`)
       .replace('#include <map_fragment>',`vec4 tc=texture2D(map,vMapUv);bool hairA=vMapUv.y>.667;bool headA=vMapUv.x>.5&&!hairA;if(!hairA)tc.a=1.;else tc.a=clamp((tc.a-.42)/max(fwidth(tc.a),.02)+.5,0.,1.);
 float sr=smoothstep(.015,.09,tc.r-tc.g)*smoothstep(-.02,.05,tc.g-tc.b)*smoothstep(.62,.35,(tc.r-tc.b)/max(tc.r,.05))*smoothstep(.09,.2,tc.r);float skinK=headA?max(sr,.25*step(.1,tc.r)):sr*.7;
 if(!headA&&!hairA){float w=texture(uTex,vec3(vMapUv*26.,${L.fabric||16}.)).g;tc.rgb*=mix(1.,.72+.56*w,.5*(1.-skinK));if(vSeed>.01){float l=dot(tc.rgb,vec3(.3,.59,.11));vec3 dy=.5+.5*cos(6.283*(vSeed*3.7+vec3(0.,.33,.67)));tc.rgb=mix(tc.rgb,l*mix(vec3(1.),dy,.55)*1.15,(1.-smoothstep(0.,.25,sr))*.6);}}

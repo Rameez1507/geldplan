@@ -3,6 +3,10 @@ import {V3,clamp,lerp,smooth,rng} from './core.js';
 const at=new URL('../map/',import.meta.url),rd=async f=>{const u=new URL(f,at);if(u.protocol==='file:'){const fs=await import('node:fs');const b=fs.readFileSync(u);return b.buffer.slice(b.byteOffset,b.byteOffset+b.length)}const r=await fetch(u);if(!r.ok)throw Error('Karte fehlt: '+f);return r.arrayBuffer()};
 const [ja,hb]=await Promise.all([rd('karte.json'),rd('hoehen.bin')]),J=JSON.parse(new TextDecoder().decode(ja)),HI=new Int16Array(hb,0,(J.n+1)**2),FP=new Uint8Array(hb,HI.byteLength),LOW=[0,.06,.42,1];
 export const SIZE=J.size,NC=J.n,NG=NC+1,CELL=SIZE/NC,HALF=SIZE/2,H=new Float32Array(NG*NG),WALK=.15,VOLC=J.vol,RIVER=J.riv,LAKE=J.lake,DIST=J.dist,VILL=J.vill,COASTLINE=J.coast,ISLANDS=J.isl,AIRFIELD=J.flug,TOWNS=J.towns;for(let i=0;i<H.length;i++)H[i]=HI[i]/40;
+/** Liegt der Punkt unter einer Hochstrasse? */
+export const underDeck=(x,z,m=1.2)=>{for(const e of edgesNear(x,z,14,e=>e.hi||e.br)){const a=nodes[e.a],s=clamp((x-a.x)*e.dx+(z-a.z)*e.dz,0,e.len);if(Math.hypot(a.x+e.dx*s-x,a.z+e.dz*s-z)<e.hw+m)return true}return false};
+/** Stadtboden an diesem Gitterpunkt? */
+export const FLAG=k=>FP[k>>2]>>(k&3)*2&3;
 const CH=new Float32Array(NG*NG);for(let k=0;k<H.length;k++)CH[k]=H[k]+LOW[FP[k>>2]>>(k&3)*2&3];
 /** Gelaendehoehe, gleiche Dreiecke wie das Netz */
 const tri=(H,x,z)=>{const u=clamp((x+HALF)/CELL,0,NC-.001),v=clamp((z+HALF)/CELL,0,NC-.001),i=u|0,j=v|0,f=u-i,g=v-j,k=j*NG+i,a=H[k],b=H[k+1],c=H[k+NG],d=H[k+NG+1];return f+g<1?a+(b-a)*f+(c-a)*g:d+(c-d)*(1-f)+(b-d)*(1-g)};export const ground=(x,z)=>tri(H,x,z);

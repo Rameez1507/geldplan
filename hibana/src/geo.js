@@ -1,15 +1,17 @@
 // Baukasten: sammelt Flaechen in einem Netz. Attribute: Position, Normale, UV (in Metern), Farbe, lay (Texturebene, Leuchten, Glanz)
 import {T,V3} from './core.js';
-const C=new T.Color(),v=V3(),n=V3();
+const C=new T.Color(),v=V3(),n=V3(),WH=[1,1,1];
 export const col=c=>{C.set(c);return[C.r,C.g,C.b]};
 export class Geo{
+  /** Dreieck a,b,c gegen den Uhrzeigersinn, UV aus x,z (Boden) */
+  tri(a,b,c,o={}){const s=o.s||2,k=o.c||WH,V=p=>this.vert(p[0],p[1],p[2],0,1,0,p[0]/s,-p[2]/s,k,o.l||0,o.e,o.g);this.i.push(V(a),V(b),V(c));return this}
   constructor(){this.p=[];this.n=[];this.u=[];this.c=[];this.l=[];this.i=[];this.m=new T.Matrix4();this.part=0;this.pt=null;this.st=[]}
   parts(){this.pt=[];return this}
   push(x=0,y=0,z=0,ry=0,rx=0,rz=0,s=1){this.st.push(this.m.clone());this.m.multiply(new T.Matrix4().compose(V3(x,y,z),new T.Quaternion().setFromEuler(new T.Euler(rx,ry,rz,'YXZ')),typeof s==='number'?V3(s,s,s):V3(...s)));return this}
   pop(){this.m=this.st.pop();return this}
-  vert(x,y,z,nx,ny,nz,u,w,c,l,e=0,g=0){v.set(x,y,z).applyMatrix4(this.m);n.set(nx,ny,nz).transformDirection(this.m);this.p.push(v.x,v.y,v.z);this.n.push(n.x,n.y,n.z);this.u.push(u,w);this.c.push(c[0],c[1],c[2]);this.l.push(l,e,g);this.pt?.push(this.part);return this.p.length/3-1}
+  vert(x,y,z,nx,ny,nz,u,w,c,l,e=0,g=0){if(this.st.length){const m=this.m.elements,X=m[0]*x+m[4]*y+m[8]*z+m[12],Y=m[1]*x+m[5]*y+m[9]*z+m[13],Z=m[2]*x+m[6]*y+m[10]*z+m[14];let a=m[0]*nx+m[4]*ny+m[8]*nz,b=m[1]*nx+m[5]*ny+m[9]*nz,d=m[2]*nx+m[6]*ny+m[10]*nz;const q=Math.hypot(a,b,d)||1;x=X;y=Y;z=Z;nx=a/q;ny=b/q;nz=d/q}this.p.push(x,y,z);this.n.push(nx,ny,nz);this.u.push(u,w);this.c.push(c[0],c[1],c[2]);this.l.push(l,e,g);this.pt?.push(this.part);return this.p.length/3-1}
   /** Viereck a,b,c,d gegen den Uhrzeigersinn; o: c Farbe, l Ebene, s Texturgroesse in m, e Leuchten, g Glanz, ao Abdunkelung unten */
-  quad(a,b,c,d,o={}){const e1=[b[0]-a[0],b[1]-a[1],b[2]-a[2]],e2=[d[0]-a[0],d[1]-a[1],d[2]-a[2]];const N=V3(...e1).cross(V3(...e2)).normalize(),s=o.s||2,L=Math.hypot(...e1)/s,M=Math.hypot(...e2)/s,k=o.c||[1,1,1],q=o.ao!==undefined?k.map(x=>x*o.ao):k,uv=o.uv||[0,0,L,M];
+  quad(a,b,c,d,o={}){const e0=b[0]-a[0],e1=b[1]-a[1],e2=b[2]-a[2],f0=d[0]-a[0],f1=d[1]-a[1],f2=d[2]-a[2];let nx=e1*f2-e2*f1,ny=e2*f0-e0*f2,nz=e0*f1-e1*f0;const nl=Math.hypot(nx,ny,nz)||1;nx/=nl;ny/=nl;nz/=nl;const N={x:nx,y:ny,z:nz},s=o.s||2,L=Math.hypot(e0,e1,e2)/s,M=Math.hypot(f0,f1,f2)/s,k=o.c||WH,q=o.ao!==undefined?k.map(x=>x*o.ao):k,uv=o.uv||[0,0,L,M];
     const i=this.vert(...a,N.x,N.y,N.z,uv[0],uv[1],q,o.l||0,o.e,o.g);this.vert(...b,N.x,N.y,N.z,uv[2],uv[1],q,o.l||0,o.e,o.g);this.vert(...c,N.x,N.y,N.z,uv[2],uv[3],k,o.l||0,o.e,o.g);this.vert(...d,N.x,N.y,N.z,uv[0],uv[3],k,o.l||0,o.e,o.g);this.i.push(i,i+1,i+2,i,i+2,i+3);return this}
   /** Kasten um Mitte x,z auf Hoehe y; skip: Seiten weglassen aus 'udlrfb' */
   box(x,y,z,w,h,d,o={}){const a=x-w/2,b=x+w/2,e=y+h,f=z-d/2,g=z+d/2,k=o.skip||'';
